@@ -1,0 +1,136 @@
+package com.example.laundrybackend.service;
+
+import com.example.laundrybackend.exception.ResourceNotFoundException;
+import com.example.laundrybackend.model.Apartment;
+import com.example.laundrybackend.model.Booking;
+import com.example.laundrybackend.repository.ApartmentRepository;
+import com.example.laundrybackend.repository.BookingRepository;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.List;
+import java.time.Duration;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class BookingService {
+
+    private final BookingRepository bookingRepository;
+    private final ApartmentRepository apartmentRepository;
+
+    public BookingService(BookingRepository bookingRepository, ApartmentRepository apartmentRepository) {
+        this.bookingRepository = bookingRepository;
+        this.apartmentRepository = apartmentRepository;
+    }
+
+    public List<Booking> getBookings(LocalDate date, Long apartmentId) {
+        if (date != null && apartmentId != null) {
+            return bookingRepository.findByBookingDateAndApartmentId(date, apartmentId);
+        } else if (date != null) {
+            return bookingRepository.findByBookingDate(date);
+        } else if (apartmentId != null) {
+            return bookingRepository.findByApartmentId(apartmentId);
+        }
+        return bookingRepository.findAll();
+    }
+
+    public Booking createBooking(LocalDate bookingDate, String timeSlot, Long apartmentId) {
+        if (bookingDate.isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("Cannot book a time slot in the past.");
+        }
+
+        boolean hasActiveBooking = bookingRepository.existsByApartmentIdAndBookingDateGreaterThanEqual(apartmentId, LocalDate.now());
+        if (hasActiveBooking) {
+            throw new IllegalStateException("Apartment already has an active booking.");
+        }
+
+        boolean isTimeSlotBooked = bookingRepository.existsByBookingDateAndTimeSlot(bookingDate, timeSlot);
+        if (isTimeSlotBooked) {
+            throw new IllegalStateException("This time slot is already booked on this date.");
+        }
+
+        //validate that time slot has correct format and is a maximum of 4 hours
+        try {
+            String[] parts = timeSlot.split("-");
+            if (parts.length != 2) {
+                throw new IllegalArgumentException("Invalid time slot format. Use HH:mm-HH:mm");
+            }
+
+            LocalTime startTime = LocalTime.parse(parts[0].trim());
+            LocalTime endTime = LocalTime.parse(parts[1].trim());
+
+            if (startTime.getMinute() != 0 || endTime.getMinute() != 0) {
+                throw new IllegalArgumentException("Bookings must start and end on full hours (e.g.,07:00-11:00");
+            }
+
+            if (!endTime.isAfter(startTime)) {
+                throw new IllegalArgumentException("End time must be after start time.");
+            }
+
+            //booking cannot be more than 4 hours (240) minutes, but can be shorter (2h etc.)
+            long minutes = Duration.between(startTime, endTime).toMinutes();
+            if (minutes > 240) {
+                throw new IllegalArgumentException("A booking cannot exceed 4 hours.");
+            }
+
+            LocalTime openingTime = LocalTime.of(7, 0);
+            LocalTime closingTime = LocalTime.of(23, 0);
+
+            if (startTime.isBefore(openingTime) || endTime.isAfter(closingTime)) {
+                throw new IllegalArgumentException("Bookings are only allowed between 07:00 and 23:00.");
+            }
+
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Invalid time slot format. Use HH:mm-HH:mm");
+        }
+
+        Apartment apartment = apartmentRepository.findById(apartmentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Apartment not found with id: " + apartmentId));
+
+        Booking booking = new Booking(bookingDate, timeSlot, apartment);
+        return bookingRepository.save(booking);
+    }
+
+    public void deleteBooking(Long id) {
+        if (!bookingRepository.existsById(id)) {
+            throw new IllegalArgumentException("Booking not found with id: " + id);
+        }
+        bookingRepository.deleteById(id);
+    }
+
+    @Transactional
+    @Scheduled(cron = "0 0 * * * *")
+    public void removeExpiredBookings() {
+        LocalDateTime now = LocalDateTime.now();
+        List<Booking> allBookings = bookingRepository.findAll();
+
+        for (Booking booking : allBookings) {
+            try {
+                //timeSlot is for example "07:00"-"11:00" -> separate at "-"
+                String[] parts = booking.getTimeSlot().split("-");
+                if (parts.length == 2) {
+                    String endTimeStr = parts[1].trim(); // picks out the endtime
+                    LocalTime endTime = LocalTime.parse(endTimeStr);
+
+                    //create LocalDateTime for exactly when a booking ends
+                    LocalDateTime bookingEndDateTime = LocalDateTime.of(booking.getBookingDate(), endTime);
+
+                    //if the current time has passed bookings endtime -> delete!
+                    if (bookingEndDateTime.isBefore(now)) {
+                        bookingRepository.delete(booking);
+                    }
+                }
+            } catch (Exception e) {
+                //fallback in case date is entirely passed (e.g. yesterday)
+                if (booking.getBookingDate().isBefore(LocalDate.now())) {
+                    bookingRepository.delete(booking);
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: laundryBackend
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/laundry_db
+    username: postgres
+    password: mysecretpassword
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+  logging:
+    level:
+      com.zaxxer.hikari: DEBUG
+
+  server:
+    error:
+      include-message: always

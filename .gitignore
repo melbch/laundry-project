@@ -1,0 +1,14 @@
+# OS and IDE
+.DS_Store
+.idea/
+*.iml
+.vscode/
+
+# Backend (Java / Maven)
+laundryBackend/target/
+laundryBackend/.gradle/
+laundryBackend/build/
+
+# Frontend
+laundryFrontend/node_modules/
+laundryFrontend/dist/

@@ -1,0 +1,15 @@
+services:
+ postgres:
+  image: postgres:15-alpine
+  container_name: laundry_db_container_new
+  environment:
+   POSTGRES_USER: postgres
+   POSTGRES_PASSWORD: mysecretpassword
+   POSTGRES_DB: laundry_db
+  ports:
+   - "5432:5432"
+  volumes:
+   - laundry_data_v3:/var/lib/postgresql/data
+
+volumes:
+ laundry_data_v3:

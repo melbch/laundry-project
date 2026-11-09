@@ -30,7 +30,8 @@ public class BookingController {
         return bookingService.createBooking(
                     request.bookingDate(),
                     request.timeSlot(),
-                    request.apartmentId()
+                    request.apartmentId(),
+                    request.userId()
         );
     }
 
@@ -49,5 +50,5 @@ public class BookingController {
         return ResponseEntity.noContent().build();
     }
 
-    public record BookingRequest(LocalDate bookingDate, String timeSlot, Long apartmentId) {}
+    public record BookingRequest(LocalDate bookingDate, String timeSlot, Long apartmentId, Long userId) {}
 }

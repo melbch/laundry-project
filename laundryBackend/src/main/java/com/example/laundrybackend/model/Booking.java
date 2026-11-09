@@ -19,12 +19,17 @@ public class Booking {
     @JoinColumn(name = "apartment_id", nullable = false)
     private Apartment apartment;
 
+    @ManyToOne
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
+
     public Booking() {}
 
-    public Booking(LocalDate bookingDate, String timeSlot, Apartment apartment) {
+    public Booking(LocalDate bookingDate, String timeSlot, Apartment apartment, User user) {
         this.bookingDate = bookingDate;
         this.timeSlot = timeSlot;
         this.apartment = apartment;
+        this.user = user;
     }
 
     // Getters & Setters
@@ -39,4 +44,7 @@ public class Booking {
 
     public Apartment getApartment() { return apartment; }
     public void setApartment(Apartment apartment) { this.apartment = apartment; }
+
+    public User getUser() { return user; }
+    public void setUser(User user) { this.user = user; }
 }

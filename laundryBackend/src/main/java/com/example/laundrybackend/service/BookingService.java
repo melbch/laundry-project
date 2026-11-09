@@ -3,8 +3,10 @@ package com.example.laundrybackend.service;
 import com.example.laundrybackend.exception.ResourceNotFoundException;
 import com.example.laundrybackend.model.Apartment;
 import com.example.laundrybackend.model.Booking;
+import com.example.laundrybackend.model.User;
 import com.example.laundrybackend.repository.ApartmentRepository;
 import com.example.laundrybackend.repository.BookingRepository;
+import com.example.laundrybackend.repository.UserRepository;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -20,10 +22,14 @@ public class BookingService {
 
     private final BookingRepository bookingRepository;
     private final ApartmentRepository apartmentRepository;
+    private final UserRepository userRepository;
 
-    public BookingService(BookingRepository bookingRepository, ApartmentRepository apartmentRepository) {
+    public BookingService(BookingRepository bookingRepository,
+                          ApartmentRepository apartmentRepository,
+                          UserRepository userRepository) {
         this.bookingRepository = bookingRepository;
         this.apartmentRepository = apartmentRepository;
+        this.userRepository = userRepository;
     }
 
     public List<Booking> getBookings(LocalDate date, Long apartmentId) {
@@ -37,7 +43,7 @@ public class BookingService {
         return bookingRepository.findAll();
     }
 
-    public Booking createBooking(LocalDate bookingDate, String timeSlot, Long apartmentId) {
+    public Booking createBooking(LocalDate bookingDate, String timeSlot, Long apartmentId, Long userId) {
         validateBookingTime(bookingDate, timeSlot);
 
         boolean hasActiveBooking = bookingRepository.existsByApartmentIdAndBookingDateGreaterThanEqual(apartmentId, LocalDate.now());
@@ -53,7 +59,10 @@ public class BookingService {
         Apartment apartment = apartmentRepository.findById(apartmentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Apartment not found with id: " + apartmentId));
 
-        Booking booking = new Booking(bookingDate, timeSlot, apartment);
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
+
+        Booking booking = new Booking(bookingDate, timeSlot, apartment, user);
         return bookingRepository.save(booking);
     }
 

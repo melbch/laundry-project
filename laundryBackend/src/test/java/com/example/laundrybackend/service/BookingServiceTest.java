@@ -3,8 +3,10 @@ package com.example.laundrybackend.service;
 import com.example.laundrybackend.exception.ResourceNotFoundException;
 import com.example.laundrybackend.model.Apartment;
 import com.example.laundrybackend.model.Booking;
+import com.example.laundrybackend.model.User;
 import com.example.laundrybackend.repository.ApartmentRepository;
 import com.example.laundrybackend.repository.BookingRepository;
+import com.example.laundrybackend.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -27,6 +29,9 @@ class BookingServiceTest {
     @Mock
     private ApartmentRepository apartmentRepository;
 
+    @Mock
+    private UserRepository userRepository;
+
     @InjectMocks
     private BookingService bookingService;
 
@@ -35,10 +40,11 @@ class BookingServiceTest {
         LocalDate pastDate = LocalDate.now().minusDays(1);
         String timeSlot = "08:00-12:00";
         Long apartmentId = 1L;
+        Long userId = 1L;
 
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class,
-                () -> bookingService.createBooking(pastDate, timeSlot, apartmentId)
+                () -> bookingService.createBooking(pastDate, timeSlot, apartmentId, userId)
         );
 
         assertEquals("Cannot book a time slot in the past.", exception.getMessage());
@@ -51,10 +57,11 @@ class BookingServiceTest {
         LocalDate futureDate = LocalDate.now().plusDays(1);
         String timeSlot = "08:00-13:00"; //error because booking is 5 hours (too long)
         Long apartmentId = 1L;
+        Long userId = 1L;
 
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class,
-                () -> bookingService.createBooking(futureDate, timeSlot, apartmentId)
+                () -> bookingService.createBooking(futureDate, timeSlot, apartmentId, userId)
         );
 
         assertEquals("A booking cannot exceed 4 hours.", exception.getMessage());
@@ -65,10 +72,11 @@ class BookingServiceTest {
         LocalDate futureDate = LocalDate.now().plusDays(1);
         String timeSlot = "05:00-09:00"; //error because booking starts before 07:00
         Long apartmentId = 1L;
+        Long userId = 1L;
 
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class,
-                () -> bookingService.createBooking(futureDate, timeSlot, apartmentId)
+                () -> bookingService.createBooking(futureDate, timeSlot, apartmentId, userId)
         );
 
         assertEquals("Bookings are only allowed between 07:00 and 23:00.", exception.getMessage());
@@ -79,13 +87,14 @@ class BookingServiceTest {
         LocalDate futureDate = LocalDate.now().plusDays(1);
         String timeSlot = "08:00-12:00";
         Long apartmentId = 99L;
+        Long userId = 1L;
 
         //mock that apartment cannot be found in database
         when(apartmentRepository.findById(apartmentId)).thenReturn(Optional.empty());
 
         ResourceNotFoundException exception = assertThrows(
                 ResourceNotFoundException.class,
-                () -> bookingService.createBooking(futureDate, timeSlot, apartmentId)
+                () -> bookingService.createBooking(futureDate, timeSlot, apartmentId, userId)
         );
 
         assertEquals("Apartment not found with id: 99", exception.getMessage());
@@ -96,21 +105,27 @@ class BookingServiceTest {
         LocalDate futureDate = LocalDate.now().plusDays(1);
         String timeSlot = "08:00-12:00";
         Long apartmentId = 1L;
+        Long userId = 1L;
 
         Apartment apartment = new Apartment();
         apartment.setId(apartmentId);
 
+        User user = new User();
+        user.setId(userId);
+
         //mock that apartment exists and no conflicts exist in repository
         when(apartmentRepository.findById(apartmentId)).thenReturn(Optional.of(apartment));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(bookingRepository.existsByApartmentIdAndBookingDateGreaterThanEqual(any(), any())).thenReturn(false);
         when(bookingRepository.existsByBookingDateAndTimeSlot(futureDate, timeSlot)).thenReturn(false);
         when(bookingRepository.save(any(Booking.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Booking createdBooking = bookingService.createBooking(futureDate, timeSlot, apartmentId);
+        Booking createdBooking = bookingService.createBooking(futureDate, timeSlot, apartmentId, userId);
 
         assertNotNull(createdBooking);
         assertEquals(futureDate, createdBooking.getBookingDate());
         assertEquals(timeSlot, createdBooking.getTimeSlot());
+        assertEquals(user, createdBooking.getUser());
 
         //verify that save was called
         verify(bookingRepository, times(1)).save(any(Booking.class));

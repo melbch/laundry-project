@@ -34,6 +34,15 @@ public class BookingController {
         );
     }
 
+    @PutMapping("/{id}")
+    public Booking updateBooking(@PathVariable Long id, @RequestBody BookingRequest request) {
+        return bookingService.updateBooking(
+                id,
+                request.bookingDate(),
+                request.timeSlot()
+        );
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteBooking(@PathVariable Long id) {
         bookingService.deleteBooking(id);

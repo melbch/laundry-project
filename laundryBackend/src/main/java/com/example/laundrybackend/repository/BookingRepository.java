@@ -6,11 +6,14 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     boolean existsByBookingDateAndTimeSlot(LocalDate bookingDate, String timeSlot);
+
+    Optional<Booking> findByBookingDateAndTimeSlot(LocalDate bookingDate, String timeSlot);
 
     List<Booking> findByBookingDate(LocalDate bookingDate);
     List<Booking> findByApartmentId(Long apartmentId);

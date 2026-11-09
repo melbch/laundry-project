@@ -38,9 +38,7 @@ public class BookingService {
     }
 
     public Booking createBooking(LocalDate bookingDate, String timeSlot, Long apartmentId) {
-        if (bookingDate.isBefore(LocalDate.now())) {
-            throw new IllegalArgumentException("Cannot book a time slot in the past.");
-        }
+        validateBookingTime(bookingDate, timeSlot);
 
         boolean hasActiveBooking = bookingRepository.existsByApartmentIdAndBookingDateGreaterThanEqual(apartmentId, LocalDate.now());
         if (hasActiveBooking) {
@@ -52,48 +50,30 @@ public class BookingService {
             throw new IllegalStateException("This time slot is already booked on this date.");
         }
 
-        //validate that time slot has correct format and is a maximum of 4 hours
-        try {
-            String[] parts = timeSlot.split("-");
-            if (parts.length != 2) {
-                throw new IllegalArgumentException("Invalid time slot format. Use HH:mm-HH:mm");
-            }
-
-            LocalTime startTime = LocalTime.parse(parts[0].trim());
-            LocalTime endTime = LocalTime.parse(parts[1].trim());
-
-            if (startTime.getMinute() != 0 || endTime.getMinute() != 0) {
-                throw new IllegalArgumentException("Bookings must start and end on full hours (e.g.,07:00-11:00");
-            }
-
-            if (!endTime.isAfter(startTime)) {
-                throw new IllegalArgumentException("End time must be after start time.");
-            }
-
-            //booking cannot be more than 4 hours (240) minutes, but can be shorter (2h etc.)
-            long minutes = Duration.between(startTime, endTime).toMinutes();
-            if (minutes > 240) {
-                throw new IllegalArgumentException("A booking cannot exceed 4 hours.");
-            }
-
-            LocalTime openingTime = LocalTime.of(7, 0);
-            LocalTime closingTime = LocalTime.of(23, 0);
-
-            if (startTime.isBefore(openingTime) || endTime.isAfter(closingTime)) {
-                throw new IllegalArgumentException("Bookings are only allowed between 07:00 and 23:00.");
-            }
-
-        } catch (IllegalArgumentException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new IllegalArgumentException("Invalid time slot format. Use HH:mm-HH:mm");
-        }
-
         Apartment apartment = apartmentRepository.findById(apartmentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Apartment not found with id: " + apartmentId));
 
         Booking booking = new Booking(bookingDate, timeSlot, apartment);
         return bookingRepository.save(booking);
+    }
+
+    public Booking updateBooking(Long id, LocalDate newDate, String newTimeSlot) {
+        Booking existingBooking = bookingRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id: " + id));
+
+        validateBookingTime(newDate, newTimeSlot);
+
+        bookingRepository.findByBookingDateAndTimeSlot(newDate, newTimeSlot)
+                .ifPresent(conflictingBooking -> {
+                    if (!conflictingBooking.getId().equals(id)) {
+                        throw new IllegalStateException("This time slot is already booked on this date.");
+                    }
+                });
+
+        existingBooking.setBookingDate(newDate);
+        existingBooking.setTimeSlot(newTimeSlot);
+
+        return bookingRepository.save(existingBooking);
     }
 
     public void deleteBooking(Long id) {
@@ -131,6 +111,47 @@ public class BookingService {
                     bookingRepository.delete(booking);
                 }
             }
+        }
+    }
+
+    private void validateBookingTime(LocalDate bookingDate, String timeSlot) {
+        if (bookingDate.isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("Cannot book a time slot in the past.");
+        }
+
+        try {
+            String[] parts = timeSlot.split("-");
+            if (parts.length != 2) {
+                throw new IllegalArgumentException("Invalid time slot format. Use HH:mm-HH:mm");
+            }
+
+            LocalTime startTime = LocalTime.parse(parts[0].trim());
+            LocalTime endTime = LocalTime.parse(parts[1].trim());
+
+            if (startTime.getMinute() != 0 || endTime.getMinute() != 0) {
+                throw new IllegalArgumentException("Bookings must start and end on full hours (e.g., 07:00-11:00).");
+            }
+
+            if (!endTime.isAfter(startTime)) {
+                throw new IllegalArgumentException("End time must be after start time.");
+            }
+
+            long minutes = Duration.between(startTime, endTime).toMinutes();
+            if (minutes > 240) {
+                throw new IllegalArgumentException("A booking cannot exceed 4 hours.");
+            }
+
+            LocalTime openingTime = LocalTime.of(7, 0);
+            LocalTime closingTime = LocalTime.of(23, 0);
+
+            if (startTime.isBefore(openingTime) || endTime.isAfter(closingTime)) {
+                throw new IllegalArgumentException("Bookings are only allowed between 07:00 and 23:00.");
+            }
+
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Invalid time slot format. Use HH:mm-HH-mm");
         }
     }
 }

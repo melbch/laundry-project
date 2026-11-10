@@ -1,5 +1,6 @@
 package com.example.laundrybackend.controller;
 
+import com.example.laundrybackend.dto.ApartmentResponse;
 import com.example.laundrybackend.model.Apartment;
 import com.example.laundrybackend.repository.ApartmentRepository;
 import org.springframework.web.bind.annotation.*;
@@ -17,8 +18,10 @@ public class ApartmentController {
     }
 
     @GetMapping
-    public List<Apartment> getAllApartments() {
-        return apartmentRepository.findAll();
+    public List<ApartmentResponse> getAllApartments() {
+        return apartmentRepository.findAll().stream()
+                .map(ApartmentResponse::from)
+                .toList();
     }
 
     @PostMapping

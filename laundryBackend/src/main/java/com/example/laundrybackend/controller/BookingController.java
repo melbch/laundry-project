@@ -1,8 +1,11 @@
 package com.example.laundrybackend.controller;
 
+import com.example.laundrybackend.dto.BookingResponse;
 import com.example.laundrybackend.model.Booking;
+import com.example.laundrybackend.security.CustomUserDetails;
 import com.example.laundrybackend.service.BookingService;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -19,20 +22,30 @@ public class BookingController {
     }
 
     @GetMapping
-    public List<Booking> getBookings(
+    public List<BookingResponse> getBookings(
             @RequestParam(required = false) LocalDate date,
             @RequestParam(required = false) Long apartmentId) {
-        return bookingService.getBookings(date, apartmentId);
+
+        List<Booking> bookings = bookingService.getBookings(date, apartmentId);
+
+        return bookings.stream()
+                .map(BookingResponse::from)
+                .toList();
     }
 
     @PostMapping
-    public Booking createBooking(@RequestBody BookingRequest request) {
-        return bookingService.createBooking(
+    public ResponseEntity<BookingResponse> createBooking(
+            @RequestBody BookingRequest request,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+
+         Booking savedBooking = bookingService.createBooking(
                     request.bookingDate(),
                     request.timeSlot(),
                     request.apartmentId(),
-                    request.userId()
+                    userDetails.getId()
         );
+
+         return ResponseEntity.ok(BookingResponse.from(savedBooking));
     }
 
     @PutMapping("/{id}")
@@ -50,5 +63,5 @@ public class BookingController {
         return ResponseEntity.noContent().build();
     }
 
-    public record BookingRequest(LocalDate bookingDate, String timeSlot, Long apartmentId, Long userId) {}
+    public record BookingRequest(LocalDate bookingDate, String timeSlot, Long apartmentId) {}
 }

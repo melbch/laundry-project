@@ -4,6 +4,7 @@ import com.example.laundrybackend.exception.ResourceNotFoundException;
 import com.example.laundrybackend.model.Apartment;
 import com.example.laundrybackend.model.Booking;
 import com.example.laundrybackend.model.User;
+import com.example.laundrybackend.model.UserType;
 import com.example.laundrybackend.repository.ApartmentRepository;
 import com.example.laundrybackend.repository.BookingRepository;
 import com.example.laundrybackend.repository.UserRepository;
@@ -89,7 +90,12 @@ class BookingServiceTest {
         Long apartmentId = 99L;
         Long userId = 1L;
 
-        //mock that apartment cannot be found in database
+        //mock that user exists men apartment is missing
+        User user = new User();
+        user.setId(userId);
+        user.setUserType(UserType.RESIDENT);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+
         when(apartmentRepository.findById(apartmentId)).thenReturn(Optional.empty());
 
         ResourceNotFoundException exception = assertThrows(
@@ -112,11 +118,13 @@ class BookingServiceTest {
 
         User user = new User();
         user.setId(userId);
+        user.setUserType(UserType.RESIDENT); //set UserType so that correct if-branch runs
 
-        //mock that apartment exists and no conflicts exist in repository
-        when(apartmentRepository.findById(apartmentId)).thenReturn(Optional.of(apartment));
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-        when(bookingRepository.existsByApartmentIdAndBookingDateGreaterThanEqual(any(), any())).thenReturn(false);
+        when(apartmentRepository.findById(apartmentId)).thenReturn(Optional.of(apartment));
+
+        when(bookingRepository.existsByApartmentIdAndUserUserTypeAndBookingDateGreaterThanEqual(
+                eq(apartmentId), eq(UserType.RESIDENT), any())).thenReturn(false);
         when(bookingRepository.existsByBookingDateAndTimeSlot(futureDate, timeSlot)).thenReturn(false);
         when(bookingRepository.save(any(Booking.class))).thenAnswer(invocation -> invocation.getArgument(0));
 

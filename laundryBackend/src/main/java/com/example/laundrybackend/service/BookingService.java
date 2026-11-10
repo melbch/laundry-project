@@ -4,6 +4,7 @@ import com.example.laundrybackend.exception.ResourceNotFoundException;
 import com.example.laundrybackend.model.Apartment;
 import com.example.laundrybackend.model.Booking;
 import com.example.laundrybackend.model.User;
+import com.example.laundrybackend.model.UserType;
 import com.example.laundrybackend.repository.ApartmentRepository;
 import com.example.laundrybackend.repository.BookingRepository;
 import com.example.laundrybackend.repository.UserRepository;
@@ -46,21 +47,34 @@ public class BookingService {
     public Booking createBooking(LocalDate bookingDate, String timeSlot, Long apartmentId, Long userId) {
         validateBookingTime(bookingDate, timeSlot);
 
-        boolean hasActiveBooking = bookingRepository.existsByApartmentIdAndBookingDateGreaterThanEqual(apartmentId, LocalDate.now());
-        if (hasActiveBooking) {
-            throw new IllegalStateException("Apartment already has an active booking.");
-        }
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
 
-        boolean isTimeSlotBooked = bookingRepository.existsByBookingDateAndTimeSlot(bookingDate, timeSlot);
+       boolean isTimeSlotBooked = bookingRepository.existsByBookingDateAndTimeSlot(bookingDate, timeSlot);
         if (isTimeSlotBooked) {
             throw new IllegalStateException("This time slot is already booked on this date.");
         }
 
+        if (user.getUserType() == UserType.SUBTENANT) {
+            //subtenant has their own active booking regardless of apartment's other bookings
+            //check if subtenant already has active future booking
+            boolean subtenantHasActiveBooking = bookingRepository.existsByApartmentIdAndBookingDateGreaterThanEqual(userId, LocalDate.now());
+            if (subtenantHasActiveBooking) {
+                if (subtenantHasActiveBooking) {
+                    throw new IllegalStateException("Subtenant already has an active future booking.");
+                }
+            }
+        } else {
+            // ordinary resident: apartment can only have one active booking amongst its residents
+            boolean apartmentHasResidentBooking = bookingRepository.existsByApartmentIdAndUserUserTypeAndBookingDateGreaterThanEqual(
+                    apartmentId, UserType.RESIDENT, LocalDate.now());
+            if (apartmentHasResidentBooking) {
+                throw new IllegalStateException("Apartment already has an active booking by a resident.");
+            }
+        }
+
         Apartment apartment = apartmentRepository.findById(apartmentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Apartment not found with id: " + apartmentId));
-
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
 
         Booking booking = new Booking(bookingDate, timeSlot, apartment, user);
         return bookingRepository.save(booking);

@@ -1,6 +1,7 @@
 package com.example.laundrybackend.repository;
 
 import com.example.laundrybackend.model.Booking;
+import com.example.laundrybackend.model.UserType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
@@ -20,6 +21,8 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     List<Booking> findByBookingDateAndApartmentId(LocalDate bookingDate, Long apartmentId);
 
     boolean existsByApartmentIdAndBookingDateGreaterThanEqual (Long apartmentId, LocalDate date);
+    boolean existsByUserIdAndBookingDateGreaterThanEqual(Long userId, LocalDate date);
+    boolean existsByApartmentIdAndUserUserTypeAndBookingDateGreaterThanEqual(Long apartmentId, UserType userType, LocalDate date);
 
     
 }

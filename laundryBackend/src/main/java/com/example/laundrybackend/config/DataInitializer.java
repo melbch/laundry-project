@@ -1,8 +1,10 @@
 package com.example.laundrybackend.config;
 
 import com.example.laundrybackend.model.Apartment;
+import com.example.laundrybackend.model.BoardRole;
 import com.example.laundrybackend.model.User;
 import com.example.laundrybackend.model.UserType;
+import com.example.laundrybackend.model.BoardRole;
 import com.example.laundrybackend.repository.ApartmentRepository;
 import com.example.laundrybackend.repository.UserRepository;
 import org.springframework.boot.CommandLineRunner;
@@ -23,28 +25,52 @@ public class DataInitializer {
             //check if users already exists to avoid duplicates at restart
             if (userRepository.count() == 0) {
 
-                //create a test apartment if needed
-                Apartment apartment = new Apartment();
-                apartment.setApartmentNumber("101");
-                apartmentRepository.save(apartment);
+                // Apartment 101 (Where Anna and Erik live, along with subtenant Johan)
+                Apartment apt101 = new Apartment();
+                apt101.setApartmentNumber("101");
+                apartmentRepository.save(apt101);
 
-                //create a test user (Resident) with encrypted password
-                User resident = new User();
-                resident.setName("Anna Andersson");
-                resident.setEmail("anna@example.com");
-                resident.setPassword(passwordEncoder.encode("password123")); //safely encrypted with BCrypt
-                resident.setUserType(UserType.RESIDENT);
-                resident.setApartment(apartment);
-                userRepository.save(resident);
+                User residentAnna = new User();
+                residentAnna.setName("Anna Andersson");
+                residentAnna.setEmail("anna@example.com");
+                residentAnna.setPassword(passwordEncoder.encode("password123")); //safely encrypted with BCrypt
+                residentAnna.setUserType(UserType.RESIDENT);
+                residentAnna.setBoardRole(BoardRole.NONE);
+                residentAnna.setApartment(apt101);
+                userRepository.save(residentAnna);
 
-                //create a test user (Subtenant)
-                User subtenant = new User();
-                subtenant.setName("Johan Subtenanter");
-                subtenant.setEmail("johan@example.com");
-                subtenant.setPassword(passwordEncoder.encode("password123"));
-                subtenant.setUserType(UserType.SUBTENANT);
-                subtenant.setApartment(apartment);
-                userRepository.save(subtenant);
+                User adminErik = new User();
+                adminErik.setName("Erik Eriksson");
+                adminErik.setEmail("erik@example.com");
+                adminErik.setPassword(passwordEncoder.encode("password123")); //safely encrypted with BCrypt
+                adminErik.setUserType(UserType.RESIDENT);
+                adminErik.setBoardRole(BoardRole.ADMIN);
+                adminErik.setApartment(apt101);
+                userRepository.save(adminErik);
+
+                User subtenantJohan = new User();
+                subtenantJohan.setName("Johan Subtenanter");
+                subtenantJohan.setEmail("johan@example.com");
+                subtenantJohan.setPassword(passwordEncoder.encode("password123"));
+                subtenantJohan.setUserType(UserType.SUBTENANT);
+                subtenantJohan.setBoardRole(BoardRole.NONE);
+                subtenantJohan.setApartment(apt101);
+                userRepository.save(subtenantJohan);
+
+                // Apartment 102 (Where Maria lives)
+                Apartment apt102 = new Apartment();
+                apt102.setApartmentNumber("102");
+                apartmentRepository.save(apt102);
+
+                User superAdminLisa = new User();
+                superAdminLisa.setName("Lisa Larsson");
+                superAdminLisa.setEmail("lisa@example.com");
+                superAdminLisa.setPassword(passwordEncoder.encode("password123")); //safely encrypted with BCrypt
+                superAdminLisa.setUserType(UserType.RESIDENT);
+                superAdminLisa.setBoardRole(BoardRole.SUPER_ADMIN);
+                superAdminLisa.setApartment(apt102);
+                userRepository.save(superAdminLisa);
+
 
                 System.out.println("Testdata har lagts till i databasen!");
             }

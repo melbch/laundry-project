@@ -23,6 +23,10 @@ public class User {
     @Column(nullable = false)
     private UserType userType;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private BoardRole boardRole = BoardRole.NONE;
+
     // connection to apartment (several users can belong to the same apartment)
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "apartment_id", nullable = false)
@@ -36,6 +40,7 @@ public class User {
         this.password = password;
         this.userType = userType;
         this.apartment = apartment;
+        this.boardRole = BoardRole.NONE;
     }
 
     //getters & setters
@@ -53,6 +58,9 @@ public class User {
 
     public UserType getUserType() { return userType; }
     public void setUserType(UserType userType) { this.userType = userType; }
+
+    public BoardRole getBoardRole() { return boardRole; }
+    public void setBoardRole(BoardRole boardRole) { this.boardRole = boardRole; }
 
     public Apartment getApartment() { return apartment; }
     public void setApartment(Apartment apartment) { this.apartment = apartment; }

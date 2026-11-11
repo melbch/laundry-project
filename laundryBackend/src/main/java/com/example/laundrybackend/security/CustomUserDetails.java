@@ -1,10 +1,12 @@
 package com.example.laundrybackend.security;
 
+import com.example.laundrybackend.model.BoardRole;
 import com.example.laundrybackend.model.User;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
@@ -18,8 +20,17 @@ public class CustomUserDetails implements UserDetails {
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        // connects userType (e.g., RESIDENT) to spring security roles
-        return List.of(new SimpleGrantedAuthority("ROLE_" + user.getUserType().name()));
+        List<GrantedAuthority> authorities = new ArrayList<>();
+
+        authorities.add(new SimpleGrantedAuthority("ROLE_" + user.getUserType().name()));
+
+        if (user.getBoardRole() != null && user.getBoardRole() != BoardRole.NONE) {
+            authorities.add(new SimpleGrantedAuthority("ROLE_" + user.getBoardRole().name()));
+        }
+
+        System.out.println("DEBUG - Users: " + user.getEmail() + " har rolees: " + authorities);
+
+        return authorities;
     }
 
     @Override

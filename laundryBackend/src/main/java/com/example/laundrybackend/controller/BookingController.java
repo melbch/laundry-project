@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.security.Principal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -24,9 +25,11 @@ public class BookingController {
     @GetMapping
     public List<BookingResponse> getBookings(
             @RequestParam(required = false) LocalDate date,
-            @RequestParam(required = false) Long apartmentId) {
-
-        List<Booking> bookings = bookingService.getBookings(date, apartmentId);
+            @RequestParam(required = false) Long apartmentId,
+            Principal principal
+    ) {
+        String email = principal.getName();
+        List<Booking> bookings = bookingService.getBookingsForUsers(email, date, apartmentId);
 
         return bookings.stream()
                 .map(BookingResponse::from)

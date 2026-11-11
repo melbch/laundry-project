@@ -33,15 +33,19 @@ public class BookingService {
         this.userRepository = userRepository;
     }
 
-    public List<Booking> getBookings(LocalDate date, Long apartmentId) {
+    public List<Booking> getBookingsForUsers(String email, LocalDate date, Long apartmentId) {
+        User currentUser = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with email: " + email));
+
         if (date != null && apartmentId != null) {
-            return bookingRepository.findByBookingDateAndApartmentId(date, apartmentId);
+            return bookingRepository.findByUserAndBookingDateAndApartmentId(currentUser, date, apartmentId);
         } else if (date != null) {
-            return bookingRepository.findByBookingDate(date);
+            return bookingRepository.findByUserAndBookingDate(currentUser, date);
         } else if (apartmentId != null) {
-            return bookingRepository.findByApartmentId(apartmentId);
+            return bookingRepository.findByUserAndApartmentId(currentUser, apartmentId);
         }
-        return bookingRepository.findAll();
+
+        return bookingRepository.findByUser(currentUser);
     }
 
     public Booking createBooking(LocalDate bookingDate, String timeSlot, Long apartmentId, Long userId) {
@@ -58,11 +62,9 @@ public class BookingService {
         if (user.getUserType() == UserType.SUBTENANT) {
             //subtenant has their own active booking regardless of apartment's other bookings
             //check if subtenant already has active future booking
-            boolean subtenantHasActiveBooking = bookingRepository.existsByApartmentIdAndBookingDateGreaterThanEqual(userId, LocalDate.now());
+            boolean subtenantHasActiveBooking = bookingRepository.existsByUserIdAndBookingDateGreaterThanEqual(userId, LocalDate.now());
             if (subtenantHasActiveBooking) {
-                if (subtenantHasActiveBooking) {
-                    throw new IllegalStateException("Subtenant already has an active future booking.");
-                }
+                throw new IllegalStateException("Subtenant already has an active future booking.");
             }
         } else {
             // ordinary resident: apartment can only have one active booking amongst its residents
@@ -120,7 +122,6 @@ public class BookingService {
                     String endTimeStr = parts[1].trim(); // picks out the endtime
                     LocalTime endTime = LocalTime.parse(endTimeStr);
 
-                    //create LocalDateTime for exactly when a booking ends
                     LocalDateTime bookingEndDateTime = LocalDateTime.of(booking.getBookingDate(), endTime);
 
                     //if the current time has passed bookings endtime -> delete!

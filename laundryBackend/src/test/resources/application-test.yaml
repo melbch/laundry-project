@@ -1,0 +1,9 @@
+spring:
+ datasource:
+  url: jdbc:postgresql://localhost:5432/laundry_db_test
+  username: postgres
+  password: mysecretpassword
+ jpa:
+  hibernate:
+   ddl-auto: create-drop
+  show-sql: true

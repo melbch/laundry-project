@@ -15,7 +15,7 @@ public class SecurityConfig {
         http
                 .csrf(csrf -> csrf.disable()) // Turn off CSRF for easier testing
                 .authorizeHttpRequests(auth -> auth
-                        .anyRequest().permitAll() // allow all requests without logging in
+                        .anyRequest().authenticated()
                 )
                 .httpBasic(httpBasic -> {});
         return http.build();

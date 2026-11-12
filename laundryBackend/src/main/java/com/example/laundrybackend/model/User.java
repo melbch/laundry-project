@@ -68,4 +68,8 @@ public class User {
     public boolean isAdmin() {
         return this.boardRole == BoardRole.ADMIN || this.boardRole == BoardRole.SUPER_ADMIN;
     }
+
+    public boolean isSuperAdmin() {
+        return this.boardRole == BoardRole.SUPER_ADMIN;
+    }
 }

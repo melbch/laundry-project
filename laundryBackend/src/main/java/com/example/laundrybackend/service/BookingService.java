@@ -1,5 +1,6 @@
 package com.example.laundrybackend.service;
 
+import com.example.laundrybackend.dto.BookingResponse;
 import com.example.laundrybackend.exception.ResourceNotFoundException;
 import com.example.laundrybackend.model.Apartment;
 import com.example.laundrybackend.model.Booking;
@@ -10,6 +11,7 @@ import com.example.laundrybackend.repository.BookingRepository;
 import com.example.laundrybackend.repository.UserRepository;
 import org.springframework.stereotype.Service;
 
+
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -17,6 +19,7 @@ import java.util.List;
 import java.time.Duration;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.access.AccessDeniedException;
 
 @Service
 public class BookingService {
@@ -33,36 +36,56 @@ public class BookingService {
         this.userRepository = userRepository;
     }
 
-    public List<Booking> getBookingsForUsers(String email, LocalDate date, Long apartmentId) {
+    public List<BookingResponse> getBookingsForUsers(String email, LocalDate date, Long apartmentId) {
         User currentUser = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with email: " + email));
 
-        if (date != null && apartmentId != null) {
-            return bookingRepository.findByUserAndBookingDateAndApartmentId(currentUser, date, apartmentId);
-        } else if (date != null) {
-            return bookingRepository.findByUserAndBookingDate(currentUser, date);
-        } else if (apartmentId != null) {
-            return bookingRepository.findByUserAndApartmentId(currentUser, apartmentId);
+        if (!currentUser.isAdmin() && apartmentId != null) {
+            throw new AccessDeniedException("Only administrators are allowed to filter by apartment ID");
         }
 
-        return bookingRepository.findByUser(currentUser);
+        List<Booking> rawBookings;
+
+        if (date != null && apartmentId != null) {
+            rawBookings = bookingRepository.findByBookingDateAndApartmentId(date, apartmentId);
+        } else if (date != null) {
+            rawBookings = bookingRepository.findByBookingDate(date);
+        } else if (apartmentId != null) {
+            rawBookings = bookingRepository.findByApartmentId(apartmentId);
+        } else {
+            rawBookings = bookingRepository.findAll();
+        }
+
+        return rawBookings.stream()
+                .map(booking -> BookingResponse.from(booking,currentUser))
+                .toList();
     }
 
     public Booking createBooking(LocalDate bookingDate, String timeSlot, Long apartmentId, Long userId) {
+        User currentUser = userRepository.findById(userId)
+                        .orElseThrow(() -> new ResourceNotFoundException("User not found with email: " + userId));
+
+        if (!currentUser.getApartment().getId().equals(apartmentId)) {
+            throw new AccessDeniedException("You can only create bookings for your own apartment.");
+        }
+
         validateBookingTime(bookingDate, timeSlot);
+
+        Apartment apartment = currentUser.getApartment();
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
 
-       boolean isTimeSlotBooked = bookingRepository.existsByBookingDateAndTimeSlot(bookingDate, timeSlot);
+        boolean isTimeSlotBooked = bookingRepository.existsByBookingDateAndTimeSlot(bookingDate, timeSlot);
         if (isTimeSlotBooked) {
             throw new IllegalStateException("This time slot is already booked on this date.");
         }
 
-        if (user.getUserType() == UserType.SUBTENANT) {
+        if (currentUser.getUserType() == UserType.SUBTENANT) {
             //subtenant has their own active booking regardless of apartment's other bookings
             //check if subtenant already has active future booking
-            boolean subtenantHasActiveBooking = bookingRepository.existsByUserIdAndBookingDateGreaterThanEqual(userId, LocalDate.now());
+            boolean subtenantHasActiveBooking = bookingRepository.existsByUserIdAndBookingDateGreaterThanEqual(
+                    userId, LocalDate.now());
             if (subtenantHasActiveBooking) {
                 throw new IllegalStateException("Subtenant already has an active future booking.");
             }
@@ -75,16 +98,23 @@ public class BookingService {
             }
         }
 
-        Apartment apartment = apartmentRepository.findById(apartmentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Apartment not found with id: " + apartmentId));
-
         Booking booking = new Booking(bookingDate, timeSlot, apartment, user);
         return bookingRepository.save(booking);
     }
 
-    public Booking updateBooking(Long id, LocalDate newDate, String newTimeSlot) {
+    public Booking updateBooking(Long id, LocalDate newDate, String newTimeSlot, User currentUser) {
         Booking existingBooking = bookingRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id: " + id));
+
+        boolean isOwner = existingBooking.getUser().getId().equals(currentUser.getId());
+
+        boolean isSameHousehold = existingBooking.getApartment().getId().equals(currentUser.getApartment().getId())
+                && existingBooking.getUser().getUserType() != UserType.SUBTENANT
+                && currentUser.getUserType() != UserType.SUBTENANT;
+
+        if (!currentUser.isAdmin() && !isOwner && !isSameHousehold) {
+            throw new AccessDeniedException("You do not have permission to update this booking.");
+        }
 
         validateBookingTime(newDate, newTimeSlot);
 
@@ -101,11 +131,21 @@ public class BookingService {
         return bookingRepository.save(existingBooking);
     }
 
-    public void deleteBooking(Long id) {
-        if (!bookingRepository.existsById(id)) {
-            throw new IllegalArgumentException("Booking not found with id: " + id);
+    public void deleteBooking(Long id, User currentUser) {
+        Booking existingBooking = bookingRepository.findById(id)
+                        .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id: " + id));
+
+        boolean isOwner = existingBooking.getUser().getId().equals(currentUser.getId());
+
+        boolean isSameHousehold = existingBooking.getApartment().getId().equals(currentUser.getApartment().getId())
+                && existingBooking.getUser().getUserType() != UserType.SUBTENANT
+                && currentUser.getUserType() != UserType.SUBTENANT;
+
+        if (!currentUser.isAdmin() && !isOwner && !isSameHousehold) {
+            throw new AccessDeniedException("You do not have permission to delete this booking.");
         }
-        bookingRepository.deleteById(id);
+
+        bookingRepository.delete(existingBooking);
     }
 
     @Transactional

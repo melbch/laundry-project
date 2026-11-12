@@ -29,11 +29,8 @@ public class BookingController {
             Principal principal
     ) {
         String email = principal.getName();
-        List<Booking> bookings = bookingService.getBookingsForUsers(email, date, apartmentId);
 
-        return bookings.stream()
-                .map(BookingResponse::from)
-                .toList();
+        return bookingService.getBookingsForUsers(email,date, apartmentId);
     }
 
     @PostMapping
@@ -42,27 +39,37 @@ public class BookingController {
             @AuthenticationPrincipal CustomUserDetails userDetails) {
 
          Booking savedBooking = bookingService.createBooking(
-                    request.bookingDate(),
-                    request.timeSlot(),
-                    request.apartmentId(),
-                    userDetails.getId()
+                 request.bookingDate(),
+                 request.timeSlot(),
+                 request.apartmentId(),
+                 userDetails.getId()
         );
 
-         return ResponseEntity.ok(BookingResponse.from(savedBooking));
+         return ResponseEntity.ok(BookingResponse.from(savedBooking, userDetails.getUser()));
     }
 
     @PutMapping("/{id}")
-    public Booking updateBooking(@PathVariable Long id, @RequestBody BookingRequest request) {
-        return bookingService.updateBooking(
+    public ResponseEntity<BookingResponse> updateBooking(
+            @PathVariable Long id,
+            @RequestBody BookingRequest request,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+
+        Booking updatedBooking = bookingService.updateBooking(
                 id,
                 request.bookingDate(),
-                request.timeSlot()
+                request.timeSlot(),
+                userDetails.getUser()
         );
+
+        return ResponseEntity.ok(BookingResponse.from(updatedBooking, userDetails.getUser()));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteBooking(@PathVariable Long id) {
-        bookingService.deleteBooking(id);
+    public ResponseEntity<Void> deleteBooking(
+            @PathVariable Long id,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+
+        bookingService.deleteBooking(id, userDetails.getUser());
         return ResponseEntity.noContent().build();
     }
 

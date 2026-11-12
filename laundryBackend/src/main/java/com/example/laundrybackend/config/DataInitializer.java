@@ -42,7 +42,7 @@ public class DataInitializer {
                 User adminErik = new User();
                 adminErik.setName("Erik Eriksson");
                 adminErik.setEmail("erik@example.com");
-                adminErik.setPassword(passwordEncoder.encode("password123")); //safely encrypted with BCrypt
+                adminErik.setPassword(passwordEncoder.encode("password123"));
                 adminErik.setUserType(UserType.RESIDENT);
                 adminErik.setBoardRole(BoardRole.ADMIN);
                 adminErik.setApartment(apt101);
@@ -57,7 +57,7 @@ public class DataInitializer {
                 subtenantJohan.setApartment(apt101);
                 userRepository.save(subtenantJohan);
 
-                // Apartment 102 (Where Maria lives)
+                // Apartment 102 (Where Lisa lives)
                 Apartment apt102 = new Apartment();
                 apt102.setApartmentNumber("102");
                 apartmentRepository.save(apt102);
@@ -65,11 +65,25 @@ public class DataInitializer {
                 User superAdminLisa = new User();
                 superAdminLisa.setName("Lisa Larsson");
                 superAdminLisa.setEmail("lisa@example.com");
-                superAdminLisa.setPassword(passwordEncoder.encode("password123")); //safely encrypted with BCrypt
+                superAdminLisa.setPassword(passwordEncoder.encode("password123"));
                 superAdminLisa.setUserType(UserType.RESIDENT);
                 superAdminLisa.setBoardRole(BoardRole.SUPER_ADMIN);
                 superAdminLisa.setApartment(apt102);
                 userRepository.save(superAdminLisa);
+
+                // Apartment 103 where Frida lives
+                Apartment apt103 = new Apartment();
+                apt103.setApartmentNumber("103");
+                apartmentRepository.save(apt103);
+
+                User residentFrida = new User();
+                residentFrida.setName("Frida Fredriksson");
+                residentFrida.setEmail("frida@example.com");
+                residentFrida.setPassword(passwordEncoder.encode("password123"));
+                residentFrida.setUserType(UserType.RESIDENT);
+                residentFrida.setBoardRole(BoardRole.NONE);
+                residentFrida.setApartment(apt103);
+                userRepository.save(residentFrida);
 
 
                 System.out.println("Testdata har lagts till i databasen!");

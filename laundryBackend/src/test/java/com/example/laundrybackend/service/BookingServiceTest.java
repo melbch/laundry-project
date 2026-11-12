@@ -148,11 +148,17 @@ class BookingServiceTest {
         Apartment apartment = new Apartment();
         apartment.setId(1L);
 
+        User user = new User();
+        user.setId(1L);
+        user.setApartment(apartment);
+        user.setUserType(UserType.RESIDENT);
+
         Booking existingBooking = new Booking();
         existingBooking.setId(bookingId);
         existingBooking.setBookingDate(LocalDate.now().plusDays(1));
         existingBooking.setTimeSlot("08:00-12:00");
         existingBooking.setApartment(apartment);
+        existingBooking.setUser(user);
 
         //mock that booking exists in database
         when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(existingBooking));
@@ -163,7 +169,7 @@ class BookingServiceTest {
         //mock that save returns booking
         when(bookingRepository.save(any(Booking.class))).thenReturn(existingBooking);
 
-        Booking updatedBooking = bookingService.updateBooking(bookingId, futureDate, newTimeSlot);
+        Booking updatedBooking = bookingService.updateBooking(bookingId, futureDate, newTimeSlot, user);
 
         assertNotNull(updatedBooking);
         assertEquals(futureDate, updatedBooking.getBookingDate());
@@ -175,12 +181,13 @@ class BookingServiceTest {
     void shouldThrowExceptionWhenBookingNotFoundOnUpdate() {
         Long nonExistentId = 99L;
         LocalDate futureDate = LocalDate.now().plusDays(1);
+        User user = new User();
 
         when(bookingRepository.findById(nonExistentId)).thenReturn(Optional.empty());
 
         ResourceNotFoundException exception = assertThrows(
                 ResourceNotFoundException.class,
-                () -> bookingService.updateBooking(nonExistentId, futureDate, "08:00-12:00")
+                () -> bookingService.updateBooking(nonExistentId, futureDate, "08:00-12:00", user)
         );
 
         assertEquals("Booking not found with id: 99", exception.getMessage());
@@ -193,8 +200,18 @@ class BookingServiceTest {
         LocalDate futureDate = LocalDate.now().plusDays(1);
         String takenTimeSlot = "08:00-12:00";
 
+        Apartment apartment = new Apartment();
+        apartment.setId(1L);
+
+        User user = new User();
+        user.setId(1L);
+        user.setApartment(apartment);
+        user.setUserType(UserType.RESIDENT);
+
         Booking existingBooking = new Booking();
         existingBooking.setId(bookingId);
+        existingBooking.setUser(user);
+        existingBooking.setApartment(apartment);
 
         Booking conflictingBooking = new Booking();
         conflictingBooking.setId(2L); //another ID (someone else has booked that time slot)
@@ -204,7 +221,7 @@ class BookingServiceTest {
 
         IllegalStateException exception = assertThrows(
                 IllegalStateException.class,
-                () -> bookingService.updateBooking(bookingId, futureDate, takenTimeSlot)
+                () -> bookingService.updateBooking(bookingId, futureDate, takenTimeSlot, user)
         );
 
         assertEquals("This time slot is already booked on this date.", exception.getMessage());

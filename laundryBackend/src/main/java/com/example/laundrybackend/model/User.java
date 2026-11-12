@@ -64,4 +64,8 @@ public class User {
 
     public Apartment getApartment() { return apartment; }
     public void setApartment(Apartment apartment) { this.apartment = apartment; }
+
+    public boolean isAdmin() {
+        return this.boardRole == BoardRole.ADMIN || this.boardRole == BoardRole.SUPER_ADMIN;
+    }
 }

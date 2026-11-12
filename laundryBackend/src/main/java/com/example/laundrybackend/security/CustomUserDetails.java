@@ -28,8 +28,6 @@ public class CustomUserDetails implements UserDetails {
             authorities.add(new SimpleGrantedAuthority("ROLE_" + user.getBoardRole().name()));
         }
 
-        System.out.println("DEBUG - Users: " + user.getEmail() + " har rolees: " + authorities);
-
         return authorities;
     }
 
@@ -45,5 +43,9 @@ public class CustomUserDetails implements UserDetails {
 
     public Long getId() {
         return user.getId();
+    }
+
+    public User getUser() {
+        return this.user;
     }
 }

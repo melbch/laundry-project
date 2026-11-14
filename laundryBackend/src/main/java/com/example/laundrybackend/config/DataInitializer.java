@@ -13,6 +13,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.time.LocalDate;
+
 @Configuration
 @Profile("!test")
 public class DataInitializer {
@@ -37,6 +39,7 @@ public class DataInitializer {
                 residentAnna.setUserType(UserType.RESIDENT);
                 residentAnna.setBoardRole(BoardRole.NONE);
                 residentAnna.setApartment(apt101);
+                residentAnna.setLeaseStartDate(LocalDate.of(2023, 5, 1));
                 userRepository.save(residentAnna);
 
                 User adminErik = new User();
@@ -46,6 +49,7 @@ public class DataInitializer {
                 adminErik.setUserType(UserType.RESIDENT);
                 adminErik.setBoardRole(BoardRole.ADMIN);
                 adminErik.setApartment(apt101);
+                adminErik.setLeaseStartDate(LocalDate.of(2021, 4, 21));
                 userRepository.save(adminErik);
 
                 User subtenantJohan = new User();
@@ -55,6 +59,8 @@ public class DataInitializer {
                 subtenantJohan.setUserType(UserType.SUBTENANT);
                 subtenantJohan.setBoardRole(BoardRole.NONE);
                 subtenantJohan.setApartment(apt101);
+                subtenantJohan.setLeaseStartDate(LocalDate.now().minusMonths(1));
+                subtenantJohan.setLeaseEndDate(LocalDate.now().plusMonths(6));
                 userRepository.save(subtenantJohan);
 
                 // Apartment 102 (Where Lisa lives)
@@ -69,6 +75,7 @@ public class DataInitializer {
                 superAdminLisa.setUserType(UserType.RESIDENT);
                 superAdminLisa.setBoardRole(BoardRole.SUPER_ADMIN);
                 superAdminLisa.setApartment(apt102);
+                superAdminLisa.setLeaseStartDate(LocalDate.of(2020, 8, 16));
                 userRepository.save(superAdminLisa);
 
                 // Apartment 103 where Frida lives
@@ -83,8 +90,24 @@ public class DataInitializer {
                 residentFrida.setUserType(UserType.RESIDENT);
                 residentFrida.setBoardRole(BoardRole.NONE);
                 residentFrida.setApartment(apt103);
+                residentFrida.setLeaseStartDate(LocalDate.of(2025, 11, 4));
                 userRepository.save(residentFrida);
 
+                // Apartment 104, which Adam sublets
+                Apartment apt104 = new Apartment();
+                apt104.setApartmentNumber("104");
+                apartmentRepository.save(apt104);
+
+                User parkedResident = new User();
+                parkedResident.setName("Adam Adamsson");
+                parkedResident.setEmail("adam@example.com");
+                parkedResident.setPassword(passwordEncoder.encode("password123")); //safely encrypted with BCrypt
+                parkedResident.setUserType(UserType.RESIDENT);
+                parkedResident.setBoardRole(BoardRole.NONE);
+                parkedResident.setApartment(apt104);
+                parkedResident.setParked(true);
+                parkedResident.setLeaseStartDate(LocalDate.of(2021, 1, 15));
+                userRepository.save(parkedResident);
 
                 System.out.println("Testdata har lagts till i databasen!");
             }

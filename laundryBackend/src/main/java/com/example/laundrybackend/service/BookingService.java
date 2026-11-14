@@ -69,6 +69,10 @@ public class BookingService {
             throw new AccessDeniedException("You can only create bookings for your own apartment.");
         }
 
+        if (currentUser.isParked()) {
+            throw new AccessDeniedException("Your account is currently parked. You cannot make bookings.");
+        }
+
         validateBookingTime(bookingDate, timeSlot);
 
         Apartment apartment = currentUser.getApartment();
@@ -179,7 +183,9 @@ public class BookingService {
     }
 
     private void validateBookingTime(LocalDate bookingDate, String timeSlot) {
-        if (bookingDate.isBefore(LocalDate.now())) {
+        LocalDate today = LocalDate.now();
+
+        if (bookingDate.isBefore(today)) {
             throw new IllegalArgumentException("Cannot book a time slot in the past.");
         }
 
@@ -191,6 +197,10 @@ public class BookingService {
 
             LocalTime startTime = LocalTime.parse(parts[0].trim());
             LocalTime endTime = LocalTime.parse(parts[1].trim());
+
+            if (bookingDate.isEqual(today) && endTime.isBefore(LocalTime.now())) {
+                throw new IllegalArgumentException("Cannot book a time slot that has already ended today.");
+            }
 
             if (startTime.getMinute() != 0 || endTime.getMinute() != 0) {
                 throw new IllegalArgumentException("Bookings must start and end on full hours (e.g., 07:00-11:00).");

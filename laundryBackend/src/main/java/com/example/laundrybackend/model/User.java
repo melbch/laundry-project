@@ -2,6 +2,8 @@ package com.example.laundrybackend.model;
 
 import jakarta.persistence.*;
 
+import java.time.LocalDate;
+
 @Entity
 @Table(name = "users")
 public class User {
@@ -17,7 +19,7 @@ public class User {
     private String email;
 
     @Column(nullable = false)
-    private String password; // will be encrypted with Spring Security later
+    private String password;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -27,10 +29,16 @@ public class User {
     @Column(nullable = false)
     private BoardRole boardRole = BoardRole.NONE;
 
+    @Column(nullable = false)
+    private boolean parked = false;
+
     // connection to apartment (several users can belong to the same apartment)
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "apartment_id", nullable = false)
     private Apartment apartment;
+
+    private LocalDate leaseStartDate;
+    private LocalDate leaseEndDate;
 
     public User() {}
 
@@ -43,7 +51,6 @@ public class User {
         this.boardRole = BoardRole.NONE;
     }
 
-    //getters & setters
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -71,5 +78,22 @@ public class User {
 
     public boolean isSuperAdmin() {
         return this.boardRole == BoardRole.SUPER_ADMIN;
+    }
+
+    public boolean isParked() { return parked; }
+    public void setParked(boolean parked) {
+        this.parked = parked;
+    }
+
+    public LocalDate getLeaseStartDate() { return leaseStartDate; }
+    public void setLeaseStartDate(LocalDate leaseStartDate) {
+        this.leaseStartDate = leaseStartDate;
+    }
+
+    public LocalDate getLeaseEndDate() {
+        return leaseEndDate;
+    }
+    public void setLeaseEndDate(LocalDate leaseEndDate) {
+        this.leaseEndDate = leaseEndDate;
     }
 }

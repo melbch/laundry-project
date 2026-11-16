@@ -1,12 +1,11 @@
 package com.example.laundrybackend.service;
 
 import com.example.laundrybackend.dto.BookingResponse;
+import com.example.laundrybackend.dto.BookingWatchRequest;
 import com.example.laundrybackend.exception.ResourceNotFoundException;
 import com.example.laundrybackend.model.*;
-import com.example.laundrybackend.repository.ApartmentRepository;
-import com.example.laundrybackend.repository.BookingRepository;
-import com.example.laundrybackend.repository.LaundryRoomRepository;
-import com.example.laundrybackend.repository.UserRepository;
+import com.example.laundrybackend.repository.*;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 
@@ -20,21 +19,25 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.access.AccessDeniedException;
 
 @Service
+@Slf4j
 public class BookingService {
 
     private final BookingRepository bookingRepository;
     private final ApartmentRepository apartmentRepository;
     private final UserRepository userRepository;
     private final LaundryRoomRepository laundryRoomRepository;
+    private final BookingWatchRepository bookingWatchRepository;
 
     public BookingService(BookingRepository bookingRepository,
                           ApartmentRepository apartmentRepository,
                           UserRepository userRepository,
-                          LaundryRoomRepository laundryRoomRepository) {
+                          LaundryRoomRepository laundryRoomRepository,
+                          BookingWatchRepository bookingWatchRepository) {
         this.bookingRepository = bookingRepository;
         this.apartmentRepository = apartmentRepository;
         this.userRepository = userRepository;
         this.laundryRoomRepository = laundryRoomRepository;
+        this.bookingWatchRepository = bookingWatchRepository;
     }
 
     public List<BookingResponse> getBookingsForUsers(String email, LocalDate date, Long apartmentId, Long laundryRoomId) {
@@ -66,7 +69,8 @@ public class BookingService {
                 rawBookings = bookingRepository.findAll();
             }
         } else {
-            rawBookings = bookingRepository.findByUser(currentUser);
+            rawBookings = bookingRepository.findAll();
+
             if (date != null) {
                 rawBookings = rawBookings.stream()
                         .filter(b -> b.getBookingDate().equals(date))
@@ -80,9 +84,38 @@ public class BookingService {
         }
 
         LocalDate historyLimit = LocalDate.now().minusDays(7);
+        LocalDateTime now = LocalDateTime.now();
 
         return rawBookings.stream()
                 .filter(b -> !b.getBookingDate().isBefore(historyLimit))
+                .filter(b -> {
+                    LocalDateTime endTime = LocalDateTime.of(b.getBookingDate(), getEndTime(b.getTimeSlot()));
+                    return endTime.isAfter(now);
+                })
+                .map(booking -> BookingResponse.from(booking, currentUser))
+                .toList();
+    }
+
+    public List<BookingResponse> getBookingHistoryForUsers(String email, LocalDate date) {
+        User currentUser = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with email: " + email));
+
+        if (!currentUser.isAdmin()) {
+            throw new AccessDeniedException("Only administrators are allowed to view booking history.");
+        }
+
+        List<Booking> rawBookings = bookingRepository.findAll();
+
+        LocalDate historyLimit = LocalDate.now().minusDays(7);
+        LocalDateTime now = LocalDateTime.now();
+
+        return rawBookings.stream()
+                .filter(b -> !b.getBookingDate().isBefore(historyLimit))
+                .filter(b -> {
+                    LocalDateTime endTime = LocalDateTime.of(b.getBookingDate(), getEndTime(b.getTimeSlot()));
+                    return endTime.isBefore(now);
+                })
+                .filter(b -> date == null || b.getBookingDate().equals(date))
                 .map(booking -> BookingResponse.from(booking, currentUser))
                 .toList();
     }
@@ -129,18 +162,35 @@ public class BookingService {
                 throw new IllegalStateException("You cannot book the emergency laundry room while you have an active ordinary laundry booking at this time.");
             }
         } else {
+            LocalDateTime now = LocalDateTime.now();
+
             if (currentUser.getUserType() == UserType.SUBTENANT) {
                 //subtenant has their own active booking regardless of apartment's other bookings
                 //check if subtenant already has active future booking
-                boolean subtenantHasActiveBooking = bookingRepository.existsByUserIdAndBookingDateGreaterThanEqual(
-                        userId, LocalDate.now());
+                List<Booking> userBookings = bookingRepository.findByUser(currentUser);
+
+                boolean subtenantHasActiveBooking = userBookings.stream()
+                        .filter(b -> !b.getBookingDate().isBefore(LocalDate.now()))
+                        .anyMatch(b -> {
+                            LocalDateTime endTime = LocalDateTime.of(b.getBookingDate(), getEndTime(b.getTimeSlot()));
+                            return endTime.isAfter(now);
+                        });
+
                 if (subtenantHasActiveBooking) {
                     throw new IllegalStateException("Subtenant already has an active future booking.");
                 }
             } else {
                 // ordinary resident: apartment can only have one active booking amongst its residents
-                boolean apartmentHasResidentBooking = bookingRepository.existsByApartmentIdAndUserUserTypeAndBookingDateGreaterThanEqual(
-                        apartmentId, UserType.RESIDENT, LocalDate.now());
+                List<Booking> apartmentBookings = bookingRepository.findByApartmentId(apartmentId);
+
+                boolean apartmentHasResidentBooking = apartmentBookings.stream()
+                        .filter(b -> b.getUser().getUserType() == UserType.RESIDENT)
+                        .filter(b -> !b.getBookingDate().isBefore(LocalDate.now()))
+                        .anyMatch(b -> {
+                            LocalDateTime endTime = LocalDateTime.of(b.getBookingDate(), getEndTime(b.getTimeSlot()));
+                            return endTime.isAfter(now);
+                        });
+
                 if (apartmentHasResidentBooking) {
                     throw new IllegalStateException("Apartment already has an active booking by a resident.");
                 }
@@ -149,6 +199,35 @@ public class BookingService {
 
         Booking booking = new Booking(bookingDate, timeSlot, currentUser.getApartment(), currentUser, room);
         return bookingRepository.save(booking);
+    }
+
+    public BookingWatch createBookingWatch(BookingWatchRequest request, User currentUser) {
+        LaundryRoom laundryRoom = laundryRoomRepository.findById(request.laundryRoomId())
+                .orElseThrow(() -> new ResourceNotFoundException("Laundry room not found with id: " + request.laundryRoomId()));
+
+        boolean isBooked = bookingRepository.existsByLaundryRoomAndBookingDateAndTimeSlot(
+                laundryRoom, request.bookingDate(), request.timeSlot()
+        );
+        if (!isBooked) {
+            throw new IllegalArgumentException("This time slot is already available. You can book it directly!");
+        }
+
+        boolean ownsBooking = bookingRepository.existsByLaundryRoomAndBookingDateAndTimeSlotAndUser(
+                laundryRoom, request.bookingDate(), request.timeSlot(), currentUser
+        );
+        if (ownsBooking) {
+            throw new IllegalArgumentException("You cannot watch your own active booking.");
+        }
+
+        boolean alreadyWatching = bookingWatchRepository.existsByUserAndLaundryRoomAndBookingDateAndTimeSlot(
+                currentUser, laundryRoom, request.bookingDate(), request.timeSlot()
+        );
+        if (alreadyWatching) {
+            throw new IllegalArgumentException("You are already watching this time slot.");
+        }
+
+        BookingWatch watch = new BookingWatch(currentUser, laundryRoom, request.bookingDate(), request.timeSlot());
+        return bookingWatchRepository.save(watch);
     }
 
     public Booking updateBooking(Long id, LocalDate newDate, String newTimeSlot, User currentUser) {
@@ -194,6 +273,21 @@ public class BookingService {
             throw new AccessDeniedException("You do not have permission to delete this booking.");
         }
 
+        LaundryRoom room = existingBooking.getLaundryRoom();
+        LocalDate date = existingBooking.getBookingDate();
+        String timeSlot = existingBooking.getTimeSlot();
+
+        List<BookingWatch> watchers = bookingWatchRepository.findByLaundryRoomAndBookingDateAndTimeSlot(room, date, timeSlot);
+
+        for (BookingWatch watch : watchers) {
+            log.info("NOTICE FOR USERS {}: Time slot {} for Laundry Room {} on {} has become available! First come, first served.",
+                    watch.getUser().getEmail(), timeSlot, room.getName(), date);
+        }
+
+        if (!watchers.isEmpty()) {
+            bookingWatchRepository.deleteAll(watchers);
+        }
+
         bookingRepository.delete(existingBooking);
     }
 
@@ -225,8 +319,12 @@ public class BookingService {
             LocalTime startTime = LocalTime.parse(parts[0].trim());
             LocalTime endTime = LocalTime.parse(parts[1].trim());
 
-            if (bookingDate.isEqual(today) && endTime.isBefore(LocalTime.now())) {
-                throw new IllegalArgumentException("Cannot book a time slot that has already ended today.");
+            if (bookingDate.isEqual(today)) {
+                LocalTime currentHour = LocalTime.now().withMinute(0).withSecond(0).withNano(0);
+
+                if (startTime.isBefore(currentHour)) {
+                    throw new IllegalArgumentException("Cannot book a time slot that belongs to a past hour.");
+                }
             }
 
             if (startTime.getMinute() != 0 || endTime.getMinute() != 0) {
@@ -295,5 +393,10 @@ public class BookingService {
         } catch (Exception e) {
             throw new IllegalArgumentException("Invalid time slot format. Use HH:mm-HH:mm");
         }
+    }
+
+    private LocalTime getEndTime(String timeSlot) {
+        String[] parts = timeSlot.split("-");
+        return LocalTime.parse(parts[1].trim());
     }
 }

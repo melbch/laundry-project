@@ -21,7 +21,7 @@ public record UserProfileResponse(
         List<BookingResponse> bookings
 ) {
     public static UserProfileResponse from (User user, List<Booking> userBookings) {
-        LocalDate historyLimit = LocalDate.now().minusDays(30);
+        LocalDate historyLimit = LocalDate.now().minusDays(7);
 
         List<BookingResponse> bookingResponses = userBookings.stream()
                 .filter(b -> !b.getBookingDate().isBefore(historyLimit))

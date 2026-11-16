@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 
 @Service
@@ -184,26 +185,12 @@ public class UserService {
         }
 
         LocalDateTime now = LocalDateTime.now();
-        LocalDate historyLimit = LocalDate.now().minusDays(30);
+        LocalDate historyLimit = LocalDate.now().minusDays(7);
 
         List<Booking> userBookings = bookingRepository.findByUser(targetUser);
         for (Booking booking : userBookings) {
-            try {
-                String[] parts = booking.getTimeSlot().split("-");
-                java.time.LocalTime endTime = java.time.LocalTime.parse(parts[1].trim());
-                LocalDateTime bookingEndDateTime = LocalDateTime.of(booking.getBookingDate(), endTime);
-
-                if (bookingEndDateTime.isAfter(now)) {
+            if (booking.getBookingDate().isBefore(historyLimit)) {
                     bookingRepository.delete(booking);
-                }
-
-                else if (booking.getBookingDate().isBefore(historyLimit)) {
-                    bookingRepository.delete(booking);
-                }
-            } catch (Exception e) {
-                if (!booking.getBookingDate().isBefore(LocalDate.now())) {
-                    bookingRepository.delete(booking);
-                }
             }
         }
 

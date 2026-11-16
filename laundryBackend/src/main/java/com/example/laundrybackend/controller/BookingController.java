@@ -2,6 +2,7 @@ package com.example.laundrybackend.controller;
 
 import com.example.laundrybackend.dto.BookingResponse;
 import com.example.laundrybackend.model.Booking;
+import com.example.laundrybackend.dto.BookingRequest;
 import com.example.laundrybackend.security.CustomUserDetails;
 import com.example.laundrybackend.service.BookingService;
 import org.springframework.http.ResponseEntity;
@@ -26,11 +27,12 @@ public class BookingController {
     public List<BookingResponse> getBookings(
             @RequestParam(required = false) LocalDate date,
             @RequestParam(required = false) Long apartmentId,
+            @RequestParam(required = false) Long laundryRoomId,
             Principal principal
     ) {
         String email = principal.getName();
 
-        return bookingService.getBookingsForUsers(email,date, apartmentId);
+        return bookingService.getBookingsForUsers(email,date, apartmentId, laundryRoomId);
     }
 
     @PostMapping
@@ -42,7 +44,8 @@ public class BookingController {
                  request.bookingDate(),
                  request.timeSlot(),
                  request.apartmentId(),
-                 userDetails.getId()
+                 userDetails.getId(),
+                 request.laundryRoomId()
         );
 
          return ResponseEntity.ok(BookingResponse.from(savedBooking, userDetails.getUser()));
@@ -72,6 +75,4 @@ public class BookingController {
         bookingService.deleteBooking(id, userDetails.getUser());
         return ResponseEntity.noContent().build();
     }
-
-    public record BookingRequest(LocalDate bookingDate, String timeSlot, Long apartmentId) {}
 }

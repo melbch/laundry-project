@@ -15,7 +15,10 @@ public record BookingResponse(
         Long userId,
         String userName,
         String userType,
-        boolean isBookedByMeOrHousehold
+        boolean isBookedByMeOrHousehold,
+        Long laundryRoomId,
+        String laundryRoomName,
+        String laundryRoomType
 ) {
     //helper method to transform Booking entity to DTO
     public static BookingResponse from(Booking booking, User viewer) {
@@ -37,7 +40,10 @@ public record BookingResponse(
                 showDetails ? booking.getUser().getId() : null,
                 showDetails ? booking.getUser().getName() : "Occupied",
                 showDetails ? booking.getUser().getUserType().name(): null,
-                showDetails
+                showDetails,
+                booking.getLaundryRoom().getId(),
+                booking.getLaundryRoom().getName(),
+                booking.getLaundryRoom().getType().name()
         );
     }
 }

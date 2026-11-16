@@ -1,11 +1,8 @@
 package com.example.laundrybackend.config;
 
-import com.example.laundrybackend.model.Apartment;
-import com.example.laundrybackend.model.BoardRole;
-import com.example.laundrybackend.model.User;
-import com.example.laundrybackend.model.UserType;
-import com.example.laundrybackend.model.BoardRole;
+import com.example.laundrybackend.model.*;
 import com.example.laundrybackend.repository.ApartmentRepository;
+import com.example.laundrybackend.repository.LaundryRoomRepository;
 import com.example.laundrybackend.repository.UserRepository;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
@@ -14,6 +11,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDate;
+import java.util.List;
 
 @Configuration
 @Profile("!test")
@@ -22,8 +20,20 @@ public class DataInitializer {
     @Bean
     public CommandLineRunner initData(UserRepository userRepository,
                                       ApartmentRepository apartmentRepository,
+                                      LaundryRoomRepository laundryRoomRepository,
                                       PasswordEncoder passwordEncoder) {
         return args -> {
+
+            if (laundryRoomRepository.count() == 0) {
+                LaundryRoom room1 = new LaundryRoom("Laundry 1", LaundryRoomType.ORDINARY);
+                LaundryRoom room2 = new LaundryRoom("Laundry 2", LaundryRoomType.ORDINARY);
+                LaundryRoom room3 = new LaundryRoom("Laundry 3", LaundryRoomType.ORDINARY);
+                LaundryRoom emergencyRoom = new LaundryRoom("Emergency Laundry", LaundryRoomType.EMERGENCY);
+
+                laundryRoomRepository.saveAll(List.of(room1, room2, room3, emergencyRoom));
+                System.out.println("Laundry rooms have been added to the database!");
+            }
+
             //check if users already exists to avoid duplicates at restart
             if (userRepository.count() == 0) {
 
@@ -35,7 +45,7 @@ public class DataInitializer {
                 User residentAnna = new User();
                 residentAnna.setName("Anna Andersson");
                 residentAnna.setEmail("anna@example.com");
-                residentAnna.setPassword(passwordEncoder.encode("password123")); //safely encrypted with BCrypt
+                residentAnna.setPassword(passwordEncoder.encode("password123"));
                 residentAnna.setUserType(UserType.RESIDENT);
                 residentAnna.setBoardRole(BoardRole.NONE);
                 residentAnna.setApartment(apt101);

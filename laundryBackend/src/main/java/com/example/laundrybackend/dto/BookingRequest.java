@@ -5,5 +5,6 @@ import java.time.LocalDate;
 public record BookingRequest(
     LocalDate bookingDate,
     String timeSlot,
-    Long apartmentId
+    Long apartmentId,
+    Long laundryRoomId
 ) {}

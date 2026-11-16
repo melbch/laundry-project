@@ -11,25 +11,33 @@ public class Booking {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(nullable = false)
     private LocalDate bookingDate;
+
+    @Column(nullable = false)
     private String timeSlot; // for example "07:00-11:00", "11:00-15:00" etc
 
     // connection to Apartment (many bookings can belong to an apartment)
-    @ManyToOne
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "apartment_id", nullable = false)
     private Apartment apartment;
 
-    @ManyToOne
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "laundry_room_id", nullable = false)
+    private LaundryRoom laundryRoom;
+
     public Booking() {}
 
-    public Booking(LocalDate bookingDate, String timeSlot, Apartment apartment, User user) {
+    public Booking(LocalDate bookingDate, String timeSlot, Apartment apartment, User user, LaundryRoom laundryRoom) {
         this.bookingDate = bookingDate;
         this.timeSlot = timeSlot;
         this.apartment = apartment;
         this.user = user;
+        this.laundryRoom = laundryRoom;
     }
 
     // Getters & Setters
@@ -47,4 +55,7 @@ public class Booking {
 
     public User getUser() { return user; }
     public void setUser(User user) { this.user = user; }
+
+    public LaundryRoom getLaundryRoom() { return laundryRoom; }
+    public void setLaundryRoom(LaundryRoom laundryRoom) { this.laundryRoom = laundryRoom; }
 }

@@ -27,17 +27,20 @@ public class BookingService {
     private final UserRepository userRepository;
     private final LaundryRoomRepository laundryRoomRepository;
     private final BookingWatchRepository bookingWatchRepository;
+    private final NotificationService notificationService;
 
     public BookingService(BookingRepository bookingRepository,
                           ApartmentRepository apartmentRepository,
                           UserRepository userRepository,
                           LaundryRoomRepository laundryRoomRepository,
-                          BookingWatchRepository bookingWatchRepository) {
+                          BookingWatchRepository bookingWatchRepository,
+                          NotificationService notificationService) {
         this.bookingRepository = bookingRepository;
         this.apartmentRepository = apartmentRepository;
         this.userRepository = userRepository;
         this.laundryRoomRepository = laundryRoomRepository;
         this.bookingWatchRepository = bookingWatchRepository;
+        this.notificationService = notificationService;
     }
 
     public List<BookingResponse> getBookingsForUsers(String email, LocalDate date, Long apartmentId, Long laundryRoomId) {
@@ -279,13 +282,13 @@ public class BookingService {
 
         List<BookingWatch> watchers = bookingWatchRepository.findByLaundryRoomAndBookingDateAndTimeSlot(room, date, timeSlot);
 
-        for (BookingWatch watch : watchers) {
-            log.info("NOTICE FOR USERS {}: Time slot {} for Laundry Room {} on {} has become available! First come, first served.",
-                    watch.getUser().getEmail(), timeSlot, room.getName(), date);
-        }
-
         if (!watchers.isEmpty()) {
-            bookingWatchRepository.deleteAll(watchers);
+            for (BookingWatch watch : watchers) {
+                log.info("NOTICE FOR USERS {}: Time slot {} for Laundry Room {} on {} has become available!",
+                        watch.getUser().getEmail(), timeSlot, room.getName(), date);
+            }
+
+            notificationService.notifyBookingWatchers(room.getId(), date, timeSlot);
         }
 
         bookingRepository.delete(existingBooking);

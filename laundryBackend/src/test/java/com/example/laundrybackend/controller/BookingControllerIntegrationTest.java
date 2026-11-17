@@ -1,12 +1,10 @@
 package com.example.laundrybackend.controller;
 
 import com.example.laundrybackend.dto.BookingRequest;
-import com.example.laundrybackend.model.Apartment;
-import com.example.laundrybackend.model.Booking;
-import com.example.laundrybackend.model.User;
-import com.example.laundrybackend.model.UserType;
+import com.example.laundrybackend.model.*;
 import com.example.laundrybackend.repository.ApartmentRepository;
 import com.example.laundrybackend.repository.BookingRepository;
+import com.example.laundrybackend.repository.LaundryRoomRepository;
 import com.example.laundrybackend.repository.UserRepository;
 import com.example.laundrybackend.service.BookingService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -52,14 +50,24 @@ class BookingControllerIntegrationTest {
     private ApartmentRepository apartmentRepository;
 
     @Autowired
+    private LaundryRoomRepository laundryRoomRepository;
+
+    @Autowired
     private BookingService bookingService;
+
+    private LaundryRoom defaultLaundryRoom;
 
     @BeforeEach
     void setUp() {
-        //create + save an apartment
         Apartment apartment = new Apartment();
         apartment.setApartmentNumber("101");
         apartment = apartmentRepository.saveAndFlush(apartment);
+
+        defaultLaundryRoom = new LaundryRoom();
+        defaultLaundryRoom.setName("Laundry 1");
+        defaultLaundryRoom.setActive(true);
+        defaultLaundryRoom.setType(LaundryRoomType.ORDINARY);
+        defaultLaundryRoom = laundryRoomRepository.saveAndFlush(defaultLaundryRoom);
 
         User user = new User();
         user.setName("Test User");
@@ -67,7 +75,6 @@ class BookingControllerIntegrationTest {
         user.setPassword("encodedPassword");
         user.setUserType(UserType.RESIDENT);
         user.setApartment(apartment);
-
         userRepository.saveAndFlush(user);
     }
 
@@ -88,12 +95,13 @@ class BookingControllerIntegrationTest {
         booking.setTimeSlot("08:00-12:00");
         booking.setUser(testUser);
         booking.setApartment(testUser.getApartment());
+        booking.setLaundryRoom(defaultLaundryRoom);
         booking = bookingRepository.saveAndFlush(booking);
 
         LocalDate newDate = LocalDate.now().plusDays(4);
         String newTimeSlot = "13:00-17:00";
 
-        BookingRequest updateRequest = new BookingRequest(newDate, newTimeSlot, testUser.getApartment().getId());
+        BookingRequest updateRequest = new BookingRequest(newDate, newTimeSlot, testUser.getApartment().getId(), defaultLaundryRoom.getId());
 
         mockMvc.perform(put("/api/bookings/{id}", booking.getId())
                 .contentType(MediaType.APPLICATION_JSON)
@@ -114,10 +122,11 @@ class BookingControllerIntegrationTest {
         booking.setTimeSlot("08:00-12:00");
         booking.setUser(testUser);
         booking.setApartment(testUser.getApartment());
+        booking.setLaundryRoom(defaultLaundryRoom);
         booking = bookingRepository.saveAndFlush(booking);
 
         LocalDate pastDate = LocalDate.now().minusDays(1);
-        BookingRequest invalidRequest = new BookingRequest(pastDate, "08:00-12:00", testUser.getApartment().getId());
+        BookingRequest invalidRequest = new BookingRequest(pastDate, "08:00-12:00", testUser.getApartment().getId(), defaultLaundryRoom.getId());
 
         mockMvc.perform(put("/api/bookings/{id}", booking.getId())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -137,6 +146,7 @@ class BookingControllerIntegrationTest {
         conflictingBooking.setTimeSlot(targetTimeSlot);
         conflictingBooking.setUser(testUser);
         conflictingBooking.setApartment(testUser.getApartment());
+        conflictingBooking.setLaundryRoom(defaultLaundryRoom);
         bookingRepository.saveAndFlush(conflictingBooking);
 
         Booking bookingToUpdate = new Booking();
@@ -144,9 +154,10 @@ class BookingControllerIntegrationTest {
         bookingToUpdate.setTimeSlot("08:00-10:00");
         bookingToUpdate.setUser(testUser);
         bookingToUpdate.setApartment(testUser.getApartment());
+        bookingToUpdate.setLaundryRoom(defaultLaundryRoom);
         bookingToUpdate = bookingRepository.saveAndFlush(bookingToUpdate);
 
-        BookingRequest updateRequest = new BookingRequest(targetDate, targetTimeSlot, testUser.getId());
+        BookingRequest updateRequest = new BookingRequest(targetDate, targetTimeSlot, testUser.getApartment().getId(), defaultLaundryRoom.getId());
 
         mockMvc.perform(put("/api/bookings/{id}", bookingToUpdate.getId())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -160,7 +171,7 @@ class BookingControllerIntegrationTest {
         User testUser = userRepository.findByEmail("test@example.com").orElseThrow();
         LocalDate futureDate = LocalDate.now().plusDays(2);
 
-        BookingRequest request = new BookingRequest(futureDate, "08:00-13:00", testUser.getApartment().getId());
+        BookingRequest request = new BookingRequest(futureDate, "08:00-13:00", testUser.getApartment().getId(), defaultLaundryRoom.getId());
 
         mockMvc.perform(post("/api/bookings")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -174,7 +185,7 @@ class BookingControllerIntegrationTest {
         User testUser = userRepository.findByEmail("test@example.com").orElseThrow();
         LocalDate futureDate = LocalDate.now().plusDays(2);
 
-        BookingRequest request = new BookingRequest(futureDate, "05:00-09:00", testUser.getApartment().getId());
+        BookingRequest request = new BookingRequest(futureDate, "05:00-09:00", testUser.getApartment().getId(), defaultLaundryRoom.getId());
 
         mockMvc.perform(post("/api/bookings")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -188,10 +199,11 @@ class BookingControllerIntegrationTest {
         User testUser = userRepository.findByEmail("test@example.com").orElseThrow();
 
         Booking expiredBooking = new Booking();
-        expiredBooking.setBookingDate(LocalDate.now().minusDays(1));
+        expiredBooking.setBookingDate(LocalDate.now().minusDays(8));
         expiredBooking.setTimeSlot("08:00-12:00");
         expiredBooking.setUser(testUser);
         expiredBooking.setApartment(testUser.getApartment());
+        expiredBooking.setLaundryRoom(defaultLaundryRoom);
         expiredBooking = bookingRepository.saveAndFlush(expiredBooking);
 
         bookingService.removeExpiredBookings();
@@ -204,7 +216,7 @@ class BookingControllerIntegrationTest {
     @WithUserDetails(value = "test@example.com", setupBefore = TestExecutionEvent.TEST_EXECUTION)
     void shouldCreateBookingViaApi() throws Exception {
         LocalDate futureDate = LocalDate.now().plusDays(2);
-        BookingRequest request = new BookingRequest(futureDate, "08:00-12:00", 1L);
+        BookingRequest request = new BookingRequest(futureDate, "08:00-12:00", 1L, defaultLaundryRoom.getId());
 
         mockMvc.perform(post("/api/bookings")
                     .contentType(MediaType.APPLICATION_JSON)
@@ -222,8 +234,7 @@ class BookingControllerIntegrationTest {
         booking.setTimeSlot("08:00-12:00");
         booking.setUser(testUser);
         booking.setApartment(testUser.getApartment());
-
-
+        booking.setLaundryRoom(defaultLaundryRoom);
         booking = bookingRepository.saveAndFlush(booking);
 
         mockMvc.perform(delete("/api/bookings/{id}", booking.getId()))
@@ -236,7 +247,7 @@ class BookingControllerIntegrationTest {
     @Test
     void shouldDenyBookingWhenUnauthenticated() throws Exception {
         LocalDate futureDate = LocalDate.now().plusDays(2);
-        BookingRequest request = new BookingRequest(futureDate, "08:00-12:00", 1L);
+        BookingRequest request = new BookingRequest(futureDate, "08:00-12:00", 1L, defaultLaundryRoom.getId());
 
         mockMvc.perform(post("/api/bookings")
                 .contentType(MediaType.APPLICATION_JSON)

@@ -23,6 +23,12 @@ public class NotificationService {
                 "An earlier booked time slot has become available (" + date + " at " + timeSlot + ")!"
         );
 
-        messagingTemplate.convertAndSend("/topic/laundry-room" + laundryRoomId, notification);
+        messagingTemplate.convertAndSend("/topic/laundry-room/" + laundryRoomId, notification);
+    }
+
+    public void notifyGeneralRoomActivity(Long laundryRoomId, LocalDate date, String timeSlot) {
+        String message = "A booking has been cancelled: " + date + " (" + timeSlot + ")";
+
+        messagingTemplate.convertAndSend("/topic/laundry-room/" + laundryRoomId, message);
     }
 }

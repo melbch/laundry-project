@@ -291,6 +291,8 @@ public class BookingService {
             notificationService.notifyBookingWatchers(room.getId(), date, timeSlot);
         }
 
+        notificationService.notifyGeneralRoomActivity(room.getId(), date, timeSlot);
+
         bookingRepository.delete(existingBooking);
     }
 

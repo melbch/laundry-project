@@ -2,6 +2,7 @@ package com.example.laundrybackend.service;
 
 import com.example.laundrybackend.dto.BookingResponse;
 import com.example.laundrybackend.dto.BookingWatchRequest;
+import com.example.laundrybackend.dto.BookingWatchResponse;
 import com.example.laundrybackend.exception.ResourceNotFoundException;
 import com.example.laundrybackend.model.*;
 import com.example.laundrybackend.repository.*;
@@ -41,6 +42,16 @@ public class BookingService {
         this.laundryRoomRepository = laundryRoomRepository;
         this.bookingWatchRepository = bookingWatchRepository;
         this.notificationService = notificationService;
+    }
+
+    public BookingWatchResponse toWatchResponse(BookingWatch watch) {
+        return new BookingWatchResponse(
+                watch.getId(),
+                watch.getLaundryRoom().getId(),
+                watch.getLaundryRoom().getName(),
+                watch.getBookingDate(),
+                watch.getTimeSlot()
+        );
     }
 
     public List<BookingResponse> getBookingsForUsers(String email, LocalDate date, Long apartmentId, Long laundryRoomId) {
@@ -123,9 +134,16 @@ public class BookingService {
                 .toList();
     }
 
+    public List<BookingWatchResponse> getWatchesForUser(User currentUser) {
+        return bookingWatchRepository.findAll().stream()
+                .filter(w -> w.getUser().getId().equals(currentUser.getId()))
+                .map(this::toWatchResponse)
+                .toList();
+    }
+
     public Booking createBooking(LocalDate bookingDate, String timeSlot, Long apartmentId, Long userId, Long laundryRoomId) {
         User currentUser = userRepository.findById(userId)
-                        .orElseThrow(() -> new ResourceNotFoundException("User not found with email: " + userId));
+                        .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
 
         if (!currentUser.getApartment().getId().equals(apartmentId)) {
             throw new AccessDeniedException("You can only create bookings for your own apartment.");
@@ -208,16 +226,23 @@ public class BookingService {
         LaundryRoom laundryRoom = laundryRoomRepository.findById(request.laundryRoomId())
                 .orElseThrow(() -> new ResourceNotFoundException("Laundry room not found with id: " + request.laundryRoomId()));
 
-        boolean isBooked = bookingRepository.existsByLaundryRoomAndBookingDateAndTimeSlot(
-                laundryRoom, request.bookingDate(), request.timeSlot()
-        );
-        if (!isBooked) {
+        TimeRange requestedRange = TimeRange.parse(request.timeSlot(), getEndTime(request.timeSlot()));
+
+        List<Booking> bookingsOnDate = bookingRepository.findAll().stream()
+                .filter(b -> b.getLaundryRoom().getId().equals(laundryRoom.getId()))
+                .filter(b -> b.getBookingDate().equals(request.bookingDate()))
+                .toList();
+
+        List<Booking> overlappingBookings = bookingsOnDate.stream()
+                .filter(b -> TimeRange.parse(b.getTimeSlot(), getEndTime(b.getTimeSlot())).overlaps(requestedRange))
+                .toList();
+
+        if (overlappingBookings.isEmpty()) {
             throw new IllegalArgumentException("This time slot is already available. You can book it directly!");
         }
 
-        boolean ownsBooking = bookingRepository.existsByLaundryRoomAndBookingDateAndTimeSlotAndUser(
-                laundryRoom, request.bookingDate(), request.timeSlot(), currentUser
-        );
+        boolean ownsBooking = overlappingBookings.stream()
+                .anyMatch(b -> b.getUser().getId().equals(currentUser.getId()));
         if (ownsBooking) {
             throw new IllegalArgumentException("You cannot watch your own active booking.");
         }
@@ -233,6 +258,20 @@ public class BookingService {
         return bookingWatchRepository.save(watch);
     }
 
+    @Transactional
+    public void deleteBookingWatch(Long watchId, User currentUser) {
+        BookingWatch watch = bookingWatchRepository.findById(watchId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking watch not found with id: " + watchId));
+
+        boolean isOwner = watch.getUser().getId().equals(currentUser.getId());
+        if (!isOwner && !currentUser.isAdmin()) {
+            throw new AccessDeniedException("You do not have permission to delete this booking watch.");
+        }
+
+        bookingWatchRepository.delete(watch);
+    }
+
+    @Transactional
     public Booking updateBooking(Long id, LocalDate newDate, String newTimeSlot, User currentUser) {
         Booking existingBooking = bookingRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id: " + id));
@@ -249,19 +288,33 @@ public class BookingService {
 
         validateBookingTime(newDate, newTimeSlot);
 
-        bookingRepository.findByBookingDateAndTimeSlot(newDate, newTimeSlot)
-                .ifPresent(conflictingBooking -> {
-                    if (!conflictingBooking.getId().equals(id)) {
-                        throw new IllegalStateException("This time slot is already booked on this date.");
-                    }
-                });
+        LaundryRoom room = existingBooking.getLaundryRoom();
+        LocalDate oldDate = existingBooking.getBookingDate();
+        String oldTimeSlot = existingBooking.getTimeSlot();
+
+        TimeRange newRange = TimeRange.parse(newTimeSlot, getEndTime(newTimeSlot));
+        boolean conflictsWithAnotherBooking = bookingRepository.findAll().stream()
+                .filter(b -> !b.getId().equals(id))
+                .filter(b -> b.getLaundryRoom().getId().equals(room.getId()))
+                .filter(b -> b.getBookingDate().equals(newDate))
+                .anyMatch(b -> TimeRange.parse(b.getTimeSlot(), getEndTime(b.getTimeSlot())).overlaps(newRange));
+
+        if (conflictsWithAnotherBooking) {
+            throw new IllegalStateException("This time slot is already booked on this date.");
+        }
 
         existingBooking.setBookingDate(newDate);
         existingBooking.setTimeSlot(newTimeSlot);
+        Booking savedBooking = bookingRepository.save(existingBooking);
 
-        return bookingRepository.save(existingBooking);
+        if (!oldDate.equals(newDate) || !oldTimeSlot.equals(newTimeSlot)) {
+            triggerWatchesAndRoomNotification(room, oldDate, oldTimeSlot);
+        }
+
+        return savedBooking;
     }
 
+    @Transactional
     public void deleteBooking(Long id, User currentUser) {
         Booking existingBooking = bookingRepository.findById(id)
                         .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id: " + id));
@@ -280,20 +333,29 @@ public class BookingService {
         LocalDate date = existingBooking.getBookingDate();
         String timeSlot = existingBooking.getTimeSlot();
 
-        List<BookingWatch> watchers = bookingWatchRepository.findByLaundryRoomAndBookingDateAndTimeSlot(room, date, timeSlot);
+        bookingRepository.delete(existingBooking);
+        triggerWatchesAndRoomNotification(room, date, timeSlot);
+    }
 
-        if (!watchers.isEmpty()) {
-            for (BookingWatch watch : watchers) {
-                log.info("NOTICE FOR USERS {}: Time slot {} for Laundry Room {} on {} has become available!",
-                        watch.getUser().getEmail(), timeSlot, room.getName(), date);
+    private void triggerWatchesAndRoomNotification(LaundryRoom room, LocalDate date, String releasedTimeSlot) {
+        TimeRange releasedRange = TimeRange.parse(releasedTimeSlot, getEndTime(releasedTimeSlot));
+
+        List<BookingWatch> matchingWatches = bookingWatchRepository.findAll().stream()
+                .filter(w -> w.getLaundryRoom().getId().equals(room.getId()))
+                .filter(w -> w.getBookingDate().equals(date))
+                .filter(w -> TimeRange.parse(w.getTimeSlot(), getEndTime(w.getTimeSlot())).overlaps(releasedRange))
+                .toList();
+
+        if (!matchingWatches.isEmpty()) {
+            for (BookingWatch watch : matchingWatches) {
+                log.info("NOTICE FOR USER {}: Time slot {} for Laundry Room {} on {} has become available!",
+                        watch.getUser().getEmail(), watch.getTimeSlot(), room.getName(), date);
             }
 
-            notificationService.notifyBookingWatchers(room.getId(), date, timeSlot);
+            bookingWatchRepository.deleteAll(matchingWatches);
         }
 
-        notificationService.notifyGeneralRoomActivity(room.getId(), date, timeSlot);
-
-        bookingRepository.delete(existingBooking);
+        notificationService.notifyGeneralRoomActivity(room.getId(), date, releasedTimeSlot, room.getName());
     }
 
     @Transactional
@@ -403,5 +465,20 @@ public class BookingService {
     private LocalTime getEndTime(String timeSlot) {
         String[] parts = timeSlot.split("-");
         return LocalTime.parse(parts[1].trim());
+    }
+
+    private record TimeRange(LocalTime start, LocalTime end) {
+        static TimeRange parse(String timeSlot, LocalTime endTime) {
+            String[] parts = timeSlot.split("-");
+            if (parts.length != 2) {
+                throw new IllegalArgumentException("Invalid time slot format. Use HH:mm-HH:mm");
+            }
+            LocalTime startTime = LocalTime.parse(parts[0].trim());
+            return new TimeRange(startTime, endTime);
+        }
+
+        boolean overlaps (TimeRange other) {
+            return this.start.isBefore(other.end) && this.end.isAfter(other.start);
+        }
     }
 }

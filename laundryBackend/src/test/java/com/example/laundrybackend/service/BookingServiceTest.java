@@ -3,10 +3,7 @@ package com.example.laundrybackend.service;
 import com.example.laundrybackend.dto.BookingWatchRequest;
 import com.example.laundrybackend.exception.ResourceNotFoundException;
 import com.example.laundrybackend.model.*;
-import com.example.laundrybackend.repository.ApartmentRepository;
-import com.example.laundrybackend.repository.BookingRepository;
-import com.example.laundrybackend.repository.LaundryRoomRepository;
-import com.example.laundrybackend.repository.UserRepository;
+import com.example.laundrybackend.repository.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -37,6 +34,12 @@ class BookingServiceTest {
 
     @Mock
     private LaundryRoomRepository laundryRoomRepository;
+
+    @Mock
+    private BookingWatchRepository bookingWatchRepository;
+
+    @Mock
+    private NotificationService notificationService;
 
     @InjectMocks
     private BookingService bookingService;
@@ -200,6 +203,9 @@ class BookingServiceTest {
         Apartment apartment = new Apartment();
         apartment.setId(1L);
 
+        LaundryRoom room = new LaundryRoom();
+        room.setId(1L);
+
         User user = new User();
         user.setId(1L);
         user.setApartment(apartment);
@@ -209,16 +215,13 @@ class BookingServiceTest {
         existingBooking.setId(bookingId);
         existingBooking.setBookingDate(LocalDate.now().plusDays(1));
         existingBooking.setTimeSlot("08:00-12:00");
+        existingBooking.setLaundryRoom(room);
         existingBooking.setApartment(apartment);
         existingBooking.setUser(user);
 
-        //mock that booking exists in database
         when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(existingBooking));
-
-        //mock that timeslot is NOT taken by someone else (or that it's the same booking)
-        when(bookingRepository.findByBookingDateAndTimeSlot(futureDate, newTimeSlot)).thenReturn(Optional.empty());
-
-        //mock that save returns booking
+        when(bookingRepository.findAll()).thenReturn(List.of(existingBooking));
+        when(bookingRepository.findAll()).thenReturn(List.of());
         when(bookingRepository.save(any(Booking.class))).thenReturn(existingBooking);
 
         Booking updatedBooking = bookingService.updateBooking(bookingId, futureDate, newTimeSlot, user);
@@ -255,6 +258,9 @@ class BookingServiceTest {
         Apartment apartment = new Apartment();
         apartment.setId(1L);
 
+        LaundryRoom room = new LaundryRoom();
+        room.setId(1L);
+
         User user = new User();
         user.setId(1L);
         user.setApartment(apartment);
@@ -262,14 +268,20 @@ class BookingServiceTest {
 
         Booking existingBooking = new Booking();
         existingBooking.setId(bookingId);
+        existingBooking.setBookingDate(LocalDate.now().plusDays(2));
+        existingBooking.setTimeSlot("10:00-11:00");
+        existingBooking.setLaundryRoom(room);
         existingBooking.setUser(user);
         existingBooking.setApartment(apartment);
 
         Booking conflictingBooking = new Booking();
         conflictingBooking.setId(2L); //another ID (someone else has booked that time slot)
+        conflictingBooking.setBookingDate(futureDate);
+        conflictingBooking.setTimeSlot(takenTimeSlot);
+        conflictingBooking.setLaundryRoom(room);
 
         when(bookingRepository.findById(bookingId)).thenReturn(Optional.of(existingBooking));
-        when(bookingRepository.findByBookingDateAndTimeSlot(futureDate, takenTimeSlot)).thenReturn(Optional.of(conflictingBooking));
+        when(bookingRepository.findAll()).thenReturn(List.of(existingBooking, conflictingBooking));
 
         IllegalStateException exception = assertThrows(
                 IllegalStateException.class,
@@ -387,9 +399,7 @@ class BookingServiceTest {
         BookingWatchRequest request = new BookingWatchRequest(laundryRoomId, futureDate, timeSlot);
 
         when(laundryRoomRepository.findById(laundryRoomId)).thenReturn(Optional.of(room));
-
-        when(bookingRepository.existsByLaundryRoomAndBookingDateAndTimeSlot(room, futureDate, timeSlot))
-                .thenReturn(false);
+        when(bookingRepository.findAll()).thenReturn(List.of());
 
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class,

@@ -1,6 +1,7 @@
 package com.example.laundrybackend.service;
 
 import com.example.laundrybackend.dto.BookingWatchNotificationDto;
+import com.example.laundrybackend.model.BookingWatch;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
@@ -15,19 +16,30 @@ public class NotificationService {
         this.messagingTemplate = messagingTemplate;
     }
 
-    public void notifyBookingWatchers(Long laundryRoomId, LocalDate date, String timeSlot) {
+    public void notifyBookingWatchers(BookingWatch watch) {
+        Long roomId = watch.getLaundryRoom().getId();
+        String roomName = watch.getLaundryRoom().getName();
+        LocalDate date = watch.getBookingDate();
+        String watchedSlot = watch.getTimeSlot();
+        Long targetUserId = watch.getUser().getId();
+
+        String message = "The time slot you were watching has become available! ("
+                + date + ", " + watchedSlot + ", " + roomName + ")";
+
         BookingWatchNotificationDto notification = new BookingWatchNotificationDto(
-                laundryRoomId,
+                roomId,
+                roomName,
                 date,
-                timeSlot,
-                "An earlier booked time slot has become available (" + date + " at " + timeSlot + ")!"
+                watchedSlot,
+                message
         );
 
-        messagingTemplate.convertAndSend("/topic/laundry-room/" + laundryRoomId, notification);
+        messagingTemplate.convertAndSend("/topic/users/" + targetUserId + "/watches", notification);
     }
 
-    public void notifyGeneralRoomActivity(Long laundryRoomId, LocalDate date, String timeSlot) {
-        String message = "A booking has been cancelled: " + date + " (" + timeSlot + ")";
+    public void notifyGeneralRoomActivity(Long laundryRoomId, LocalDate date, String timeSlot, String roomName) {
+        String message = "A new time slot has opened up! ("
+                + date + ", " + timeSlot + ", " + roomName + ")";
 
         messagingTemplate.convertAndSend("/topic/laundry-room/" + laundryRoomId, message);
     }

@@ -24,6 +24,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         .requestMatchers("/api/bookings/**").hasAnyRole("RESIDENT", "SUBTENANT", "ADMIN", "SUPER_ADMIN")
+                        .requestMatchers("/api/watches/**").hasAnyRole("RESIDENT", "SUBTENANT", "ADMIN", "SUPER_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/laundry-rooms/**").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/laundry-rooms/**").hasRole("SUPER_ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/laundry-rooms/**").hasRole("SUPER_ADMIN")

@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import type { BookingResponse } from "../types/bookings";
+import { useAuth } from "../hooks/useAuth";
 import BookingModal from "../components/BookingModal";
 import ConfirmCancelModal from "../components/ConfirmCancelModal";
 
@@ -53,9 +54,9 @@ function parseSlot(slotStr: string) {
 }
 
 export default function BookingPage() {
+    const { currentUser, authHeader, login } = useAuth();
     const [currentDate, setCurrentDate] = useState<Date>(new Date());
     const [bookings, setBookings] = useState<BookingResponse[]>([]);
-    const [selectedUserEmail, setSelectedUserEmail] = useState<string>(TEST_USERS[0].email);
 
     const [activeBookingModal, setActiveBookingModal] = useState<{ date: string; startSlot: string } | null>(null);
     const [bookingToCancel, setBookingToCancel] = useState<BookingResponse | null>(null);
@@ -67,9 +68,10 @@ export default function BookingPage() {
     }, [currentDate]);
 
     useEffect(() => {
+        if (!authHeader) return;
+        
         const startDate = weekDays[0].dateString;
         const endDate = weekDays[6].dateString;
-        const credentials = btoa(`${selectedUserEmail}:password123`);
         
         async function fetchWeekBookings() {
             try {
@@ -77,7 +79,7 @@ export default function BookingPage() {
                     `http://localhost:8080/api/bookings?laundryRoomId=${laundryRoomId}&start=${startDate}&end=${endDate}`,
                     {
                         headers: {
-                            'Authorization': `Basic ${credentials}`
+                            Authorization: authHeader!,
                         }
                     }
                 );
@@ -93,7 +95,7 @@ export default function BookingPage() {
             }
         }
         fetchWeekBookings();
-    }, [currentDate, weekDays, selectedUserEmail]);
+    }, [currentDate, weekDays, authHeader]);
 
     const getBookingForCell = (dateString: string, slot: string) => {
         const cell = parseSlot(slot);
@@ -103,20 +105,6 @@ export default function BookingPage() {
             return cell.startHour >= bSlot.startHour && cell.startHour < bSlot.endHour;
         });
     }
-
-    //const validateAndOpenModal = (dateString: string, slot: string) => {
-    //    const startInfo = parseSlot(slot);
-    //    const now = new Date();
-    //    const slotDate = new Date(dateString);
-    //    slotDate.setHours(startInfo.startHour, 0, 0, 0);
-//
-    //    if (slotDate < now) {
-    //        alert("You can't make a booking that's in the past.");
-    //        return;
-    //    }
-//
-    //    setActiveBookingModal({ date: dateString, startSlot: slot })
-    //}
 
     const isCurrentWeek = () => {
         const today = new Date();
@@ -149,6 +137,11 @@ export default function BookingPage() {
     const handleConfirmBooking = async (selectedDuration: number) => {
         if (!activeBookingModal) return;
 
+        if(!authHeader) {
+            alert("You must be logged in to make a booking.");
+            return;
+        }
+
         const startInfo = parseSlot(activeBookingModal.startSlot);
         const endHour = startInfo.startHour + selectedDuration;
 
@@ -168,21 +161,26 @@ export default function BookingPage() {
             }
         }
 
+        const apartmentId = currentUser?.apartment?.id;
+
+        if (!apartmentId) {
+            alert("You do not have an aparment assigned and cannot create a booking.");
+            return;
+        }
+
         const payload = {
             bookingDate: activeBookingModal.date,
             timeSlot: formattedTimeSlot,
-            apartmentId: 1,
+            apartmentId,
             laundryRoomId: laundryRoomId
         };
-
-        const credentials = btoa(`${selectedUserEmail}:password123`);
 
         try {
             const response = await fetch('http://localhost:8080/api/bookings', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Basic ${credentials}`
+                    Authorization: authHeader,
                 },
                 body: JSON.stringify(payload),
             });
@@ -204,13 +202,17 @@ export default function BookingPage() {
     };
     
     const handleConfirmCancel = async (bookingId: number) => {
-        const credentials = btoa(`${selectedUserEmail}:password123`);
+        if(!authHeader) {
+            alert("You must be logged in to make a booking.");
+            return;
+        }
 
         try {
             const response = await fetch(`http://localhost:8080/api/bookings/${bookingId}`, {
                 method: 'DELETE',
                 headers: {
-                    'Authorization': `Basic ${credentials}`
+                    "Content-Type": "application/json",
+                    Authorization: authHeader,
                 }
             });
 
@@ -236,8 +238,8 @@ export default function BookingPage() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: '#f8f9fa', padding: '0.5rem 1rem', borderRadius: '6px', border: '1px solid #e0e0e0' }}>
                     <span style={{ fontSize: '0.85rem', fontWeight: 500 }}>Logged in as:</span>
                     <select
-                        value={selectedUserEmail}
-                        onChange={(e) => setSelectedUserEmail(e.target.value)}
+                        value={currentUser?.email ?? ""}
+                        onChange={(e) => login(e.target.value, "password123")}
                         style={{ padding: '0.3rem', borderRadius: '4px', border: '1px solid #ccc'}}
                     >
                         {TEST_USERS.map(u => (

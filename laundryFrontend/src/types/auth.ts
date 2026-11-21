@@ -1,5 +1,7 @@
 import type { BookingResponse } from "./bookings";
 
+export type BoardRole = "NONE" | "ADMIN" | "SUPER_ADMIN";
+
 export interface ApartmentResponse {
     id: number;
     apartmentNumber: string;
@@ -10,7 +12,7 @@ export interface UserProfileResponse {
     name: string;
     email: string;
     userType: string | null;
-    boardRole: string | null;
+    boardRole: BoardRole | null;
     parked: boolean;
     leaseStartDate: string | null;
     leaseEndDate: string | null;

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import type { BookingResponse } from "../types/bookings";
+import type { BookingResponse, BookingWatchResponse } from "../types/bookings";
 import { useAuth } from "../hooks/useAuth";
 import BookingModal from "../components/BookingModal";
 import ConfirmCancelModal from "../components/ConfirmCancelModal";
@@ -53,10 +53,27 @@ function parseSlot(slotStr: string) {
     };
 }
 
+function getWatchKey(roomId: number, dateString: string, timeSlot: string) {
+    return `${roomId}-${dateString}-${timeSlot}`;
+}
+
 export default function BookingPage() {
     const { currentUser, authHeader, login } = useAuth();
+    const isBoardAdmin = currentUser?.boardRole === "ADMIN" || currentUser?.boardRole === "SUPER_ADMIN";
+
     const [currentDate, setCurrentDate] = useState<Date>(new Date());
     const [bookings, setBookings] = useState<BookingResponse[]>([]);
+    const [watchedState, setWatchedState] = useState<{
+        authHeaderKey: string | null;
+        watches: Record<string, number>;
+    }>({
+        authHeaderKey: null,
+        watches: {},
+    });
+    const [watchingKey, setWatchingKey] = useState<string | null>(null);
+    const [refreshTrigger, setRefreshTrigger] = useState(0);
+
+    const watchedBySlotKey = watchedState.authHeaderKey === authHeader ? watchedState.watches : {};
 
     const [activeBookingModal, setActiveBookingModal] = useState<{ date: string; startSlot: string } | null>(null);
     const [bookingToCancel, setBookingToCancel] = useState<BookingResponse | null>(null);
@@ -66,6 +83,18 @@ export default function BookingPage() {
     const weekDays = useMemo(() => {
         return getWeekDays(currentDate);
     }, [currentDate]);
+
+    const setWatchedForCurrentAuth = (
+        updater: (prev: Record<string, number>) => Record<string, number>
+    ) => {
+        setWatchedState((prev) => {
+            const base = prev.authHeaderKey === authHeader ? prev.watches : {};
+            return {
+                authHeaderKey: authHeader,
+                watches: updater(base)
+            };
+        });
+    };
 
     useEffect(() => {
         if (!authHeader) return;
@@ -95,7 +124,65 @@ export default function BookingPage() {
             }
         }
         fetchWeekBookings();
-    }, [currentDate, weekDays, authHeader]);
+    }, [currentDate, weekDays, authHeader, refreshTrigger]);
+
+    useEffect(() => {
+        if (!authHeader) {
+            return;
+        }
+
+        const activeAuthHeader = authHeader;
+        let cancelled = false;
+
+        async function fetchMyWatches() {
+            try {
+                const response = await fetch("http://localhost:8080/api/watches", {
+                    headers: {
+                        Authorization: activeAuthHeader,
+                    }
+                });
+
+                if (!response.ok) {
+                    console.error("Could not fetch watches, status:", response.status);
+                    return;
+                }
+
+                const data: BookingWatchResponse[] = await response.json();
+
+                if (!cancelled) {
+                    const mapped: Record<string, number> = {};
+                    for (const watch of data) {
+                        mapped[getWatchKey(watch.laundryRoomId, watch.bookingDate, watch.timeSlot)] = watch.id;
+                    }
+                    setWatchedState({
+                        authHeaderKey: activeAuthHeader,
+                        watches: mapped,
+                    });
+                }
+            } catch (error) {
+                if (!cancelled) {
+                    console.error("Network error while fetching watches:", error);
+                }
+            }
+        }
+
+        void fetchMyWatches();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [authHeader, refreshTrigger]);
+
+    useEffect(() => {
+        const handleScheduleUpdated = () => {
+            setRefreshTrigger((prev) => prev + 1);
+        }; 
+
+        window.addEventListener("laundry:schedule-updated", handleScheduleUpdated);
+        return () => {
+            window.removeEventListener("laundry:schedule-update", handleScheduleUpdated);
+        };
+    }, []);
 
     const getBookingForCell = (dateString: string, slot: string) => {
         const cell = parseSlot(slot);
@@ -228,6 +315,69 @@ export default function BookingPage() {
             console.error("Error when cancelling booking:", error);
         }
     };
+
+    const handleToggleWatch = async (booking: BookingResponse) => {
+        if (!authHeader) {
+            alert("You must be logged in to watch a booking.");
+            return;
+        }
+
+        const key = getWatchKey(laundryRoomId, booking.bookingDate, booking.timeSlot);
+        const existingWatchId = watchedBySlotKey[key];
+        setWatchingKey(key);
+
+        try {
+            if (existingWatchId) {
+                const response = await fetch(`http://localhost:8080/api/watches/${existingWatchId}`, {
+                    method: "DELETE",
+                    headers: {
+                        Authorization: authHeader,
+                    }
+                });
+
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    alert(`Could not remove watch: ${errorText}`);
+                    return;
+                }
+
+                setWatchedForCurrentAuth(prev => {
+                    const updated = { ...prev };
+                    delete updated[key];
+                    return updated;
+                });
+            } else {
+                const response = await fetch("http://localhost:8080/api/watches", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Authorization: authHeader,
+                    },
+                    body: JSON.stringify({
+                        laundryRoomId,
+                        bookingDate: booking.bookingDate,
+                        timeSlot: booking.timeSlot,
+                    }),
+                });
+
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    alert(`Could not watch booking: ${errorText}`);
+                    return;
+                }
+
+                const created: BookingWatchResponse = await response.json();
+                setWatchedForCurrentAuth(prev => ({
+                    ...prev,
+                    [key]: created.id,
+                }));
+            }
+        } catch (error) {
+            console.error("Error toggling watch:", error);
+        } finally {
+            setWatchingKey(null);
+        }
+    };
     
     return (
         <div style={{ background: 'white', padding: '2rem', borderRadius: '8px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)' }}>
@@ -326,9 +476,6 @@ export default function BookingPage() {
                 {weekDays.map((day, dayIndex) => 
                     TIME_SLOTS.map((slot, slotIndex) => {
                         const booking = getBookingForCell(day.dateString, slot);
-                        //const isBooked = !!booking;
-                        //const hasPassed = isTimePassed(day.dateString, slot);
-                        //const isStartRow = booking && parseSlot(booking.timeSlot).startHour === parseSlot(slot).startHour;
                         const cell = parseSlot(slot);
 
                         if (booking) {
@@ -338,10 +485,19 @@ export default function BookingPage() {
                             }
 
                             const spanRows = bSlot.endHour - bSlot.startHour;
+                            const isPastBooking = isTimePassed(day.dateString, booking.timeSlot);
+                            const watchKey = getWatchKey(laundryRoomId, booking.bookingDate, booking.timeSlot);
+                            const isWatched = Boolean(watchedBySlotKey[watchKey]);
+                            const isSubmittingWatch = watchingKey === watchKey;
 
-                            //let bgColor = 'white';
-                            //if (isBooked) bgColor = '#fce8e6'
-                            //else if (hasPassed) bgColor = '#f1f3f4';
+                            console.log("Booking cell debug:", {
+                                bookingId: booking.id,
+                                userName: booking.userName,
+                                isBookedByMeOrHousehold: booking.isBookedByMeOrHousehold,
+                                isPastBooking,
+                                boardRole: currentUser?.boardRole,
+                                isBoardAdmin,
+                            });
 
                             return (
                                 <div 
@@ -367,7 +523,7 @@ export default function BookingPage() {
                                     <span style={{ color: '#5f6368', fontSize: '0.65rem' }}>
                                         {booking.timeSlot}
                                     </span>
-                                    {booking.isBookedByMeOrHousehold && (
+                                    {booking.isBookedByMeOrHousehold ? (
                                         <button
                                             onClick={() => setBookingToCancel(booking)}
                                             style={{ 
@@ -383,10 +539,47 @@ export default function BookingPage() {
                                         >
                                             Cancel
                                         </button>
+                                    ) : !isPastBooking && (
+                                        <>
+                                            <button
+                                                type="button"
+                                                disabled={isSubmittingWatch}
+                                                onClick={() => handleToggleWatch(booking)}
+                                                style={{
+                                                    marginTop: '4px',
+                                                    padding: '3px 8px',
+                                                    fontSize: '0.65rem',
+                                                    background: isWatched ? '#e8f0fe' : 'white',
+                                                    color: isWatched? '#1967d2' : '#3c4043',
+                                                    border: `1px solid ${isWatched ? '#1967d2' : '#dadce0'}`,
+                                                    borderRadius: '3px',
+                                                    cursor: isSubmittingWatch ? 'default' : 'pointer'
+                                                }}
+                                            >
+                                                {isSubmittingWatch ? "Saving..." : isWatched ? "Watching ✓" : "Watch"}
+                                            </button>
+
+                                            {isBoardAdmin && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setBookingToCancel(booking)}
+                                                    style={{
+                                                        padding: '3px 8px',
+                                                        fontSize: '0.65rem',
+                                                        background: 'white',
+                                                        color: '#c5221f',
+                                                        border: '1px solid #c5521f',
+                                                        borderRadius: '3px',
+                                                        cursor: 'pointer'
+                                                    }}
+                                                >
+                                                    Cancel
+                                                </button>
+                                            )}
+                                        </>
                                     )}
                                 </div>
-                            );
-                        }
+                            )};
 
                         const hasPassed = isTimePassed(day.dateString, slot);
                         if (hasPassed) {

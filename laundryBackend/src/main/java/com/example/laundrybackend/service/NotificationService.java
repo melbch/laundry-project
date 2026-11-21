@@ -43,4 +43,11 @@ public class NotificationService {
 
         messagingTemplate.convertAndSend("/topic/laundry-room/" + laundryRoomId, message);
     }
+
+    public void notifyBookingCreated(Long laundryRoomId, LocalDate date, String timeSlot, String roomName) {
+        String message = "New booking created! ("
+                + date + ", " + timeSlot + ", " + roomName + ")";
+
+        messagingTemplate.convertAndSend("/topic/laundry-room/" + laundryRoomId, message);
+    }
 }

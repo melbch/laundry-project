@@ -29,7 +29,8 @@ public record BookingResponse(
                 && booking.getUser().getUserType() != UserType.SUBTENANT
                 && viewer.getUserType() != UserType.SUBTENANT;
 
-        boolean showDetails = isAdmin || isSameHousehold || isMyBooking;
+        boolean isBookedByMeOrHousehold = isMyBooking || isSameHousehold;
+        boolean showDetails = isAdmin || isBookedByMeOrHousehold;
 
         return new BookingResponse(
                 booking.getId(),
@@ -40,7 +41,7 @@ public record BookingResponse(
                 showDetails ? booking.getUser().getId() : null,
                 showDetails ? booking.getUser().getName() : "Occupied",
                 showDetails ? booking.getUser().getUserType().name(): null,
-                showDetails,
+                isBookedByMeOrHousehold,
                 booking.getLaundryRoom().getId(),
                 booking.getLaundryRoom().getName(),
                 booking.getLaundryRoom().getType().name()

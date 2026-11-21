@@ -9,12 +9,13 @@ import com.example.laundrybackend.repository.*;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 import java.time.Duration;
+import java.util.Objects;
+
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.access.AccessDeniedException;
@@ -219,7 +220,9 @@ public class BookingService {
         }
 
         Booking booking = new Booking(bookingDate, timeSlot, currentUser.getApartment(), currentUser, room);
-        return bookingRepository.save(booking);
+        Booking savedBooking = bookingRepository.save(booking);
+        notificationService.notifyBookingCreated(room.getId(), bookingDate, timeSlot, room.getName());
+        return savedBooking;
     }
 
     public BookingWatch createBookingWatch(BookingWatchRequest request, User currentUser) {
@@ -278,7 +281,9 @@ public class BookingService {
 
         boolean isOwner = existingBooking.getUser().getId().equals(currentUser.getId());
 
-        boolean isSameHousehold = existingBooking.getApartment().getId().equals(currentUser.getApartment().getId())
+        boolean isSameHousehold = existingBooking.getApartment() != null
+                && currentUser.getApartment() != null
+                && Objects.equals(existingBooking.getApartment().getId(), currentUser.getApartment().getId())
                 && existingBooking.getUser().getUserType() != UserType.SUBTENANT
                 && currentUser.getUserType() != UserType.SUBTENANT;
 
@@ -350,6 +355,7 @@ public class BookingService {
             for (BookingWatch watch : matchingWatches) {
                 log.info("NOTICE FOR USER {}: Time slot {} for Laundry Room {} on {} has become available!",
                         watch.getUser().getEmail(), watch.getTimeSlot(), room.getName(), date);
+                notificationService.notifyBookingWatchers(watch);
             }
 
             bookingWatchRepository.deleteAll(matchingWatches);

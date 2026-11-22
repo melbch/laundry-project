@@ -1,8 +1,10 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import type { BookingResponse, BookingWatchResponse } from "../types/bookings";
 import { useAuth } from "../hooks/useAuth";
 import BookingModal from "../components/BookingModal";
 import ConfirmCancelModal from "../components/ConfirmCancelModal";
+import ConfirmUnwatchModal from "../components/ConfirmUnwatchModal";
+import ToastContainer, {type ToastMessage } from "../components/ToastContainer";
 
 function getWeekDays(currentDate: Date) {
     const d = new Date(currentDate);
@@ -74,6 +76,13 @@ export default function BookingPage() {
     const [refreshTrigger, setRefreshTrigger] = useState(0);
 
     const watchedBySlotKey = watchedState.authHeaderKey === authHeader ? watchedState.watches : {};
+    const [localToasts, setLocalToasts] = useState<ToastMessage[]>([]);
+    const [bookingError, setBookingError] = useState<string | null>(null);
+    const [watchToRemove, setWatchToRemove] = useState<{
+        booking: BookingResponse;
+        watchId: number;
+    } | null>(null);
+    const toastSeqRef = useRef(0);
 
     const [activeBookingModal, setActiveBookingModal] = useState<{ date: string; startSlot: string } | null>(null);
     const [bookingToCancel, setBookingToCancel] = useState<BookingResponse | null>(null);
@@ -180,7 +189,7 @@ export default function BookingPage() {
 
         window.addEventListener("laundry:schedule-updated", handleScheduleUpdated);
         return () => {
-            window.removeEventListener("laundry:schedule-update", handleScheduleUpdated);
+            window.removeEventListener("laundry:schedule-updated", handleScheduleUpdated);
         };
     }, []);
 
@@ -223,9 +232,10 @@ export default function BookingPage() {
 
     const handleConfirmBooking = async (selectedDuration: number) => {
         if (!activeBookingModal) return;
+        setBookingError(null);
 
         if(!authHeader) {
-            alert("You must be logged in to make a booking.");
+            pushLocalToast("You must be logged in to make a booking.", "error");
             return;
         }
 
@@ -233,7 +243,7 @@ export default function BookingPage() {
         const endHour = startInfo.startHour + selectedDuration;
 
         if (endHour > 23) {
-            alert("Bookings cannot extend past 23:00.");
+            setBookingError("Bookings cannot extend past 23:00.");
             return;
         }
 
@@ -243,7 +253,7 @@ export default function BookingPage() {
             const checkSlot = `${String(h).padStart(2, '0')}:00-${String(h+1).padStart(2, '0')}:00`;
             const existing = getBookingForCell(activeBookingModal.date, checkSlot);
             if (existing) {
-                alert(`Chosen time slot conflicts with an existing booking (${existing.timeSlot})!`);
+                setBookingError(`Chosen time slot conflicts with an existing booking (${existing.timeSlot})!`);
                 return;
             }
         }
@@ -251,7 +261,7 @@ export default function BookingPage() {
         const apartmentId = currentUser?.apartment?.id;
 
         if (!apartmentId) {
-            alert("You do not have an aparment assigned and cannot create a booking.");
+            setBookingError("You do not have an aparment assigned and cannot create a booking.");
             return;
         }
 
@@ -274,23 +284,25 @@ export default function BookingPage() {
 
             if (!response.ok) {
                 const errorText = await response.text();
-                alert(`Could not book: ${errorText}`);
+                setBookingError(errorText || "Could not create booking.");
                 return;
             }
 
             const created: BookingResponse = await response.json();
             setBookings(prev => [...prev, created]);
+            setBookingError(null);
             setActiveBookingModal(null);
-            alert("Booking was made!");
+            pushLocalToast("Booking was made!", "success");
 
         } catch (error) {
             console.error("Error when booking:", error);
+            setBookingError("Network error while creating booking.");
         }
     };
     
     const handleConfirmCancel = async (bookingId: number) => {
         if(!authHeader) {
-            alert("You must be logged in to make a booking.");
+            pushLocalToast("You must be logged in to make a booking.", "error");
             return;
         }
 
@@ -305,79 +317,128 @@ export default function BookingPage() {
 
             if (!response.ok) {
                 const errorText = await response.text();
-                alert(`Could not cancel booking: ${errorText}`);
+                pushLocalToast(`Could not cancel booking: ${errorText}`, "error");
                 return;
             }
 
             setBookings(prev => prev.filter(b => b.id !== bookingId));
             setBookingToCancel(null);
+            pushLocalToast("Booking cancelled.", "success");
         } catch (error) {
             console.error("Error when cancelling booking:", error);
+            pushLocalToast("Network error while cancelling booking.", "error");
         }
     };
 
     const handleToggleWatch = async (booking: BookingResponse) => {
         if (!authHeader) {
-            alert("You must be logged in to watch a booking.");
+            pushLocalToast("You must be logged in to watch a booking.", "error");
             return;
         }
 
         const key = getWatchKey(laundryRoomId, booking.bookingDate, booking.timeSlot);
         const existingWatchId = watchedBySlotKey[key];
+
+        if (existingWatchId) {
+            setWatchToRemove({ booking, watchId: existingWatchId });
+            return
+        }
+
         setWatchingKey(key);
-
         try {
-            if (existingWatchId) {
-                const response = await fetch(`http://localhost:8080/api/watches/${existingWatchId}`, {
-                    method: "DELETE",
-                    headers: {
-                        Authorization: authHeader,
-                    }
-                });
+            const response = await fetch("http://localhost:8080/api/watches", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: authHeader,
+                },
+                body: JSON.stringify({
+                    laundryRoomId,
+                    bookingDate: booking.bookingDate,
+                    timeSlot: booking.timeSlot,
+                }),
+            });
 
-                if (!response.ok) {
-                    const errorText = await response.text();
-                    alert(`Could not remove watch: ${errorText}`);
-                    return;
-                }
-
-                setWatchedForCurrentAuth(prev => {
-                    const updated = { ...prev };
-                    delete updated[key];
-                    return updated;
-                });
-            } else {
-                const response = await fetch("http://localhost:8080/api/watches", {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Authorization: authHeader,
-                    },
-                    body: JSON.stringify({
-                        laundryRoomId,
-                        bookingDate: booking.bookingDate,
-                        timeSlot: booking.timeSlot,
-                    }),
-                });
-
-                if (!response.ok) {
-                    const errorText = await response.text();
-                    alert(`Could not watch booking: ${errorText}`);
-                    return;
-                }
-
-                const created: BookingWatchResponse = await response.json();
-                setWatchedForCurrentAuth(prev => ({
-                    ...prev,
-                    [key]: created.id,
-                }));
+            if (!response.ok) {
+                const errorText = await response.text();
+                pushLocalToast(`Could not watch booking: ${errorText}`, "error");
+                return;
             }
+
+            const created: BookingWatchResponse = await response.json();
+            setWatchedForCurrentAuth(prev => ({
+                ...prev,
+                [key]: created.id,
+            }));
+            pushLocalToast("Watch added.", "success");
         } catch (error) {
-            console.error("Error toggling watch:", error);
+            console.error("Error adding watch:", error);
+            pushLocalToast("Network error while adding watch.", "error");
         } finally {
             setWatchingKey(null);
         }
     };
+
+    const handleConfirmUnwatch = async (watchId: number, booking: BookingResponse) => {
+        if (!authHeader) {
+            pushLocalToast("You must be logged in to remove a watch.", "error");
+            return;
+        }
+
+        const key = getWatchKey(laundryRoomId, booking.bookingDate, booking.timeSlot);
+        setWatchingKey(key);
+        
+        try {
+            const response = await fetch(`http://localhost:8080/api/watches/${watchId}`, {
+                method: "DELETE",
+                headers: {
+                    Authorization: authHeader,
+                },
+            });
+
+            if (!response.ok) {
+                const errorText = await response.text();
+                pushLocalToast(`Could not remove watch: ${errorText}`, "error");
+                return;
+            }
+
+            setWatchedForCurrentAuth(prev => {
+                const updated = { ...prev };
+                delete updated[key];
+                return updated;
+            });
+            setWatchToRemove(null);
+            pushLocalToast("Watch removed.", "success");
+        } catch (error) {
+            console.error("Error removing watch:", error);
+            pushLocalToast("Network error while removing watch.", "error");
+        } finally {
+            setWatchingKey(null);
+        }
+    }
+
+    const pushLocalToast = (text: string, type: ToastMessage["type"]) => {
+        toastSeqRef.current += 1;
+        const id = `local-toast-${toastSeqRef.current}`;
+
+        const newToast: ToastMessage = {
+            id,
+            text, 
+            timestamp: new Date().toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" }),
+            type
+        };
+
+        setLocalToasts((prev) => [...prev, newToast]);
+
+        setTimeout(() => {
+            setLocalToasts((prev) => prev.filter((t) => t.id !== id));
+        }, 4000);
+    };
+
+    const handleCloseLocalToast = (id: string) => {
+        setLocalToasts((prev) => prev.filter((t) => t.id !== id));
+    }
+
     
     return (
         <div style={{ background: 'white', padding: '2rem', borderRadius: '8px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)' }}>
@@ -489,15 +550,6 @@ export default function BookingPage() {
                             const watchKey = getWatchKey(laundryRoomId, booking.bookingDate, booking.timeSlot);
                             const isWatched = Boolean(watchedBySlotKey[watchKey]);
                             const isSubmittingWatch = watchingKey === watchKey;
-
-                            console.log("Booking cell debug:", {
-                                bookingId: booking.id,
-                                userName: booking.userName,
-                                isBookedByMeOrHousehold: booking.isBookedByMeOrHousehold,
-                                isPastBooking,
-                                boardRole: currentUser?.boardRole,
-                                isBoardAdmin,
-                            });
 
                             return (
                                 <div 
@@ -619,7 +671,10 @@ export default function BookingPage() {
                         return (
                             <div
                                 key={`${day.dateString}-${slot}`}
-                                onClick={() => setActiveBookingModal({ date: day.dateString, startSlot: slot })}
+                                onClick={() => {
+                                    setBookingError(null);
+                                    setActiveBookingModal({ date: day.dateString, startSlot: slot });
+                                }}
                                 style={{
                                     gridColumn: dayIndex + 2,
                                     gridRow: slotIndex + 2,
@@ -644,7 +699,12 @@ export default function BookingPage() {
                 <BookingModal 
                     date={activeBookingModal.date}
                     startSlot={activeBookingModal.startSlot}
-                    onClose={() => setActiveBookingModal(null)}
+                    error={bookingError}
+                    onClearError={() => setBookingError(null)}
+                    onClose={() => {
+                        setActiveBookingModal(null);
+                        setBookingError(null);
+                    }}
                     onConfirm={handleConfirmBooking}
                 />
             )}
@@ -656,6 +716,17 @@ export default function BookingPage() {
                     onConfirm={handleConfirmCancel}
                 />
             )}
+
+            {watchToRemove && (
+                <ConfirmUnwatchModal 
+                    booking={watchToRemove.booking}
+                    watchId={watchToRemove.watchId}
+                    onClose={() => setWatchToRemove(null)}
+                    onConfirm={handleConfirmUnwatch}
+                />
+            )}
+
+            <ToastContainer toasts={localToasts} onClose={handleCloseLocalToast} />
         </div>
     );
 }

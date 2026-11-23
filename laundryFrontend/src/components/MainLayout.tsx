@@ -83,6 +83,26 @@ export default function MainLayout({ activePage, onNavigate, children }: MainLay
                 console.log(`Global WebSocket connected for user ${userId}!`);
       
                 stompClient.subscribe(`/topic/laundry-room/${laundryRoomId}`, (message) => {
+                    try {
+                        const parsed = JSON.parse(message.body) as {
+                            type?: string;
+                            message?: string;
+                            cancelledByUserId?: number;
+                        };
+
+                        if (parsed.type === "SCHEDULE_UPDATED") {
+                            window.dispatchEvent(new Event("laundry:schedule-updated"));
+                            return;
+                        }
+
+                        if (parsed.cancelledByUserId !== undefined && parsed.cancelledByUserId === userId) {
+                            window.dispatchEvent(new Event("laundry:schedule-updated"));
+                            return;
+                        }
+                    } catch {
+                        // plain text message, handled below
+                    }
+
                     const notif = parseIncomingNotification(message.body, 'general');
                     pushNotifications(notif);
                 });

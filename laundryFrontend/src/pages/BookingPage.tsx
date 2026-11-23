@@ -224,10 +224,10 @@ export default function BookingPage() {
     const isTimePassed = (dateString: string, slotString: string) => {
         const now = new Date();
         const [year, month, day] = dateString.split("-").map(Number);
-        const startHour = parseInt(slotString.split("-")[0].split(":")[0], 10);
+        const { endHour } = parseSlot(slotString);
 
-        const slotDate = new Date(year, month - 1, day, startHour, 0, 0, 0);
-        return slotDate < now;
+        const slotEndDate = new Date(year, month - 1, day, endHour, 0, 0, 0);
+        return slotEndDate < now;
     };
 
     const handleConfirmBooking = async (selectedDuration: number) => {
@@ -302,7 +302,7 @@ export default function BookingPage() {
     
     const handleConfirmCancel = async (bookingId: number) => {
         if(!authHeader) {
-            pushLocalToast("You must be logged in to make a booking.", "error");
+            pushLocalToast("You must be logged in to cancel a booking.", "error");
             return;
         }
 
@@ -324,6 +324,15 @@ export default function BookingPage() {
             setBookings(prev => prev.filter(b => b.id !== bookingId));
             setBookingToCancel(null);
             pushLocalToast("Booking cancelled.", "success");
+
+            window.dispatchEvent(
+                new CustomEvent("laundry:self-cancelled", {
+                    detail: {
+                        bookingId, 
+                        laundryRoomId,
+                    },
+                })
+            );
         } catch (error) {
             console.error("Error when cancelling booking:", error);
             pushLocalToast("Network error while cancelling booking.", "error");
@@ -726,7 +735,11 @@ export default function BookingPage() {
                 />
             )}
 
-            <ToastContainer toasts={localToasts} onClose={handleCloseLocalToast} />
+            <ToastContainer 
+                toasts={localToasts} 
+                onClose={handleCloseLocalToast}
+                placement="bottom-left" 
+            />
         </div>
     );
 }

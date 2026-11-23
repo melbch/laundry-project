@@ -10,6 +10,7 @@ export interface ToastMessage {
 interface ToastContainerProps {
     toasts: ToastMessage[];
     onClose: (id: string) => void;
+    placement?: 'bottom-right' | 'bottom-left'
 }
 
 function getToastAccentColor(type: ToastMessage['type']): string {
@@ -43,14 +44,14 @@ function getToastHeader(type: ToastMessage['type']): { label: string; color: str
     }
 }
 
-export default function ToastContainer({ toasts, onClose }: ToastContainerProps) {
+export default function ToastContainer({ toasts, onClose, placement = 'bottom-right' }: ToastContainerProps) {
     if (toasts.length === 0) return null;
 
     return(
         <div style={{
             position: 'fixed',
             bottom: '20px',
-            right: '20px',
+            ...(placement === 'bottom-left' ? { left: '20px' } : { right: '20px' }),
             zIndex: 9999,
             display: 'flex',
             flexDirection: 'column',

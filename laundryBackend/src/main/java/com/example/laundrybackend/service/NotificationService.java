@@ -37,17 +37,23 @@ public class NotificationService {
         messagingTemplate.convertAndSend("/topic/users/" + targetUserId + "/watches", notification);
     }
 
-    public void notifyGeneralRoomActivity(Long laundryRoomId, LocalDate date, String timeSlot, String roomName) {
+    public void notifyGeneralRoomActivity(Long laundryRoomId, LocalDate date, String timeSlot, String roomName, Long cancelledByUserId) {
         String message = "A new time slot has opened up! ("
                 + date + ", " + timeSlot + ", " + roomName + ")";
 
-        messagingTemplate.convertAndSend("/topic/laundry-room/" + laundryRoomId, message);
+        String payload = "{\"type\":\"cancellation\",\"message\":\""
+                + message.replace("\"", "\\\"")
+                + "\",\"cancelledByUserId\":"
+                + cancelledByUserId
+                + "}";
+
+        messagingTemplate.convertAndSend("/topic/laundry-room/" + laundryRoomId, payload);
     }
 
-    public void notifyBookingCreated(Long laundryRoomId, LocalDate date, String timeSlot, String roomName) {
-        String message = "New booking created! ("
-                + date + ", " + timeSlot + ", " + roomName + ")";
-
-        messagingTemplate.convertAndSend("/topic/laundry-room/" + laundryRoomId, message);
+    public void notifyScheduleUpdated(Long laundryRoomId) {
+        messagingTemplate.convertAndSend(
+                "/topic/laundry-room/" + laundryRoomId,
+                "{\"type\":\"SCHEDULE_UPDATED\"}"
+        );
     }
 }

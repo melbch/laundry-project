@@ -221,7 +221,7 @@ public class BookingService {
 
         Booking booking = new Booking(bookingDate, timeSlot, currentUser.getApartment(), currentUser, room);
         Booking savedBooking = bookingRepository.save(booking);
-        notificationService.notifyBookingCreated(room.getId(), bookingDate, timeSlot, room.getName());
+        notificationService.notifyScheduleUpdated(room.getId());
         return savedBooking;
     }
 
@@ -313,7 +313,7 @@ public class BookingService {
         Booking savedBooking = bookingRepository.save(existingBooking);
 
         if (!oldDate.equals(newDate) || !oldTimeSlot.equals(newTimeSlot)) {
-            triggerWatchesAndRoomNotification(room, oldDate, oldTimeSlot);
+            triggerWatchesAndRoomNotification(room, oldDate, oldTimeSlot, currentUser.getId());
         }
 
         return savedBooking;
@@ -339,10 +339,10 @@ public class BookingService {
         String timeSlot = existingBooking.getTimeSlot();
 
         bookingRepository.delete(existingBooking);
-        triggerWatchesAndRoomNotification(room, date, timeSlot);
+        triggerWatchesAndRoomNotification(room, date, timeSlot, currentUser.getId());
     }
 
-    private void triggerWatchesAndRoomNotification(LaundryRoom room, LocalDate date, String releasedTimeSlot) {
+    private void triggerWatchesAndRoomNotification(LaundryRoom room, LocalDate date, String releasedTimeSlot, Long actorUserId) {
         TimeRange releasedRange = TimeRange.parse(releasedTimeSlot, getEndTime(releasedTimeSlot));
 
         List<BookingWatch> matchingWatches = bookingWatchRepository.findAll().stream()
@@ -361,7 +361,7 @@ public class BookingService {
             bookingWatchRepository.deleteAll(matchingWatches);
         }
 
-        notificationService.notifyGeneralRoomActivity(room.getId(), date, releasedTimeSlot, room.getName());
+        notificationService.notifyGeneralRoomActivity(room.getId(), date, releasedTimeSlot, room.getName(), actorUserId);
     }
 
     @Transactional

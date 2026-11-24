@@ -1,17 +1,43 @@
 import { useState } from "react";
 
+interface DayOption {
+    dateString: string;
+    label: string;
+}
+
 interface BookingModalProps {
     date: string;
     startSlot: string;
+    title?: string;
+    confirmLabel?: string;
+    initialDuration?: number;
+    availableDates?: DayOption[];
+    onDateChange?: (newDate: string) => void;
+    availableStartSlots?: string[];
     error?: string | null;
     onClearError?: () => void;
     onClose: () => void;
-    onConfirm: (duration: number) => void;
+    onConfirm: (duration: number, selectedStartSlot: string) => void;
 }
 
-export default function BookingModal({ date, startSlot, error, onClearError, onClose, onConfirm }: BookingModalProps) {
-    const [duration, setDuration] = useState<number>(1);
-    const startHourStr = startSlot.split("-")[0];
+export default function BookingModal({ 
+    date, 
+    startSlot, 
+    title = "Book a laundry time",
+    confirmLabel = "Confirm booking",
+    initialDuration = 1,
+    availableDates,
+    onDateChange,
+    availableStartSlots,
+    error, 
+    onClearError, 
+    onClose, 
+    onConfirm 
+}: BookingModalProps) {
+    const [selectedStartSlot, setSelectedStartSlot] = useState<string>(startSlot);
+    const [duration, setDuration] = useState<number>(initialDuration);
+
+    const startHourStr = selectedStartSlot.split("-")[0];
     const startHourNum = parseInt(startHourStr.split(":")[0], 10);
 
     const endHourNum = startHourNum + duration;
@@ -23,11 +49,61 @@ export default function BookingModal({ date, startSlot, error, onClearError, onC
             background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000
         }}>
             <div style={{ background: 'white', padding: '2rem', borderRadius: '8px', width: '320px', boxShadow: '0 4px 12px rgba(0,0,0,0.15)' }}>
-                <h3>Book a laundry time</h3>
+                <h3 style={{ marginTop: 0 }}>{title}</h3>
+
                 <div style={{ fontSize: '0.9rem', color: '#666', margin: '0.5rem 0 1rem 0' }}>
-                    <div><strong>Date:</strong> {date} <br/></div>
-                    <div><strong>Start time:</strong> {startHourStr}</div>
-                    <div><strong>End time:</strong> <span style={{ color: '#137333', fontWeight: 'bold' }}>{formattedEndTime}</span></div>
+                    {availableDates && onDateChange ? (
+                        <div style={{ marginBottom: '0.5rem' }}>
+                            <label style={{ display: 'block', fontWeight: 500, marginBottom: '0.2rem' }}>
+                                Date: 
+                            </label>
+                            <select
+                                value={date}
+                                onChange={(e) => {
+                                    onDateChange(e.target.value);
+                                    onClearError?.();
+                                }}
+                                style={{ width: "100%", padding: '0.45rem', borderRadius: '4px', border: '1px solid #ccc'}}
+                            >
+                                {availableDates.map((d) => (
+                                    <option key={d.dateString} value={d.dateString}>
+                                        {d.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    ) : (
+                        <div><strong>Date:</strong> {date}</div>
+                    )}
+
+                    {availableStartSlots && availableStartSlots.length > 0 ? (
+                        <div style={{ marginBottom: '0.6rem' }}>
+                            <label style={{ display: 'block', fontWeight: 500, marginBottom: '0.25rem' }}>
+                                Start time:
+                            </label>
+                            <select
+                                value={selectedStartSlot}
+                                onChange={(e) => {
+                                    setSelectedStartSlot(e.target.value);
+                                    onClearError?.();
+                                }}
+                                style={{ width: '100%', padding: '0.45rem', borderRadius: '4px', border: '1px solid #ccc' }}
+                            >
+                                {availableStartSlots.map((slot) => (
+                                    <option key={slot} value={slot}>
+                                        {slot.split("-")[0]}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    ) : (
+                        <div><strong>Start time:</strong> {startHourStr}</div>
+                    )}
+
+                    <div>
+                        <strong>End time:</strong>{" "}
+                        <span style={{ color: '#137333', fontWeight: 'bold' }}>{formattedEndTime}</span>
+                    </div>
                 </div>
 
                 <label style={{ display: 'block', marginBottom: '0.5rem', fontWeight: 500, fontSize: '0.9rem'}}>
@@ -66,16 +142,18 @@ export default function BookingModal({ date, startSlot, error, onClearError, onC
 
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
                     <button
+                        type="button"
                         onClick={onClose}
                         style={{ padding: '0.5rem 1rem', background: '#f1f3f4', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
                     >
                         Cancel
                     </button>
                     <button
-                        onClick={() => onConfirm(duration)}
+                        type="button"
+                        onClick={() => onConfirm(duration, selectedStartSlot)}
                         style={{ padding: '0.5rem 1rem', background: '#137333', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
                     >
-                        Confirm booking
+                        {confirmLabel}
                     </button>
                 </div>
             </div>

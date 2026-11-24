@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import type { BookingResponse, BookingWatchResponse } from "../types/bookings";
 import { useAuth } from "../hooks/useAuth";
 import BookingModal from "../components/BookingModal";
+import BookingDetailsModal from "../components/BookingDetailsModal";
 import ConfirmCancelModal from "../components/ConfirmCancelModal";
 import ConfirmUnwatchModal from "../components/ConfirmUnwatchModal";
 import ToastContainer, {type ToastMessage } from "../components/ToastContainer";
@@ -84,7 +85,15 @@ export default function BookingPage() {
     } | null>(null);
     const toastSeqRef = useRef(0);
 
-    const [activeBookingModal, setActiveBookingModal] = useState<{ date: string; startSlot: string } | null>(null);
+    const modalSeqRef = useRef(0);
+    const [activeBookingModal, setActiveBookingModal] = useState<{ date: string; startSlot: string, instanceId: number; } | null>(null);
+    const [selectedBooking, setSelectedBooking] = useState<BookingResponse | null>(null);
+    const [movingBooking, setMovingBooking] = useState<{
+        booking: BookingResponse;
+        date: string;
+        startSlot: string;
+        initialDuration: number;
+    } | null>(null);
     const [bookingToCancel, setBookingToCancel] = useState<BookingResponse | null>(null);
 
     const laundryRoomId = 1;
@@ -299,6 +308,91 @@ export default function BookingPage() {
             setBookingError("Network error while creating booking.");
         }
     };
+
+    const handleStartMove = (booking: BookingResponse) => {
+        const parsed = parseSlot(booking.timeSlot);
+        const currentDuration = Math.min(4, Math.max(1, parsed.endHour - parsed.startHour));
+        const startSlot = `${String(parsed.startHour).padStart(2, '0')}:00-${String(parsed.startHour + 1).padStart(2, '0')}:00`;
+
+        setSelectedBooking(null);
+        setBookingError(null);
+        setMovingBooking({
+            booking,
+            date: booking.bookingDate,
+            startSlot,
+            initialDuration: currentDuration,
+        });
+    };
+
+    const handleConfirmMove = async (selectedDuration: number, chosenStartSlot: string) => {
+        if (!movingBooking) return;
+        setBookingError(null);
+
+        if (!authHeader) {
+            pushLocalToast("You must be logged in to update a booking.", "error");
+            return;
+        }
+
+        const startInfo = parseSlot(chosenStartSlot);
+        const endHour = startInfo.startHour + selectedDuration;
+
+        if (endHour > 23) {
+            setBookingError("Bookings cannot extend past 23:00.");
+            return;
+        }
+
+        const formattedTimeSlot = `${String(startInfo.startHour).padStart(2, '0')}:00-${String(endHour).padStart(2, '0')}:00`;
+
+        for (let h = startInfo.startHour; h < endHour; h++) {
+            const cellStartHour = h;
+            const conflicting = bookings.find(b => {
+                if (b.id === movingBooking.booking.id) return false;
+                if (b.bookingDate !== movingBooking.date) return false;
+                const bSlot = parseSlot(b.timeSlot);
+                return cellStartHour >= bSlot.startHour && cellStartHour < bSlot.endHour;
+            });
+
+            if (conflicting) {
+                setBookingError(`Chosen time slot conflicts with an existing booking (${conflicting.timeSlot})!`);
+                return;
+            }
+        }
+
+        const apartmentId = movingBooking.booking.apartmentId ?? currentUser?.apartment?.id;
+
+        const payload = {
+            bookingDate: movingBooking.date,
+            timeSlot: formattedTimeSlot,
+            apartmentId,
+            laundryRoomId
+        };
+
+        try {
+            const response = await fetch(`http://localhost:8080/api/bookings/${movingBooking.booking.id}`, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: authHeader,
+                },
+                body: JSON.stringify(payload),
+            });
+
+            if (!response.ok) {
+                const errorText = await response.text();
+                setBookingError(errorText || "Could not update booking.");
+                return;
+            }
+
+            const updated: BookingResponse = await response.json();
+            setBookings(prev => prev.map(b => (b.id === updated.id ? updated : b)));
+            setBookingError(null);
+            setMovingBooking(null);
+            pushLocalToast("Booking updated", "success");
+        } catch (error) {
+            console.error("Error when updating booking:", error);
+            setBookingError("Network error while updating booking.");
+        }
+    };
     
     const handleConfirmCancel = async (bookingId: number) => {
         if(!authHeader) {
@@ -448,6 +542,14 @@ export default function BookingPage() {
         setLocalToasts((prev) => prev.filter((t) => t.id !== id));
     }
 
+    const availableWeekDates = weekDays.map((d) => ({
+        dateString: d.dateString,
+        label: `${d.name} (${d.displayDate})`,
+    }))
+
+    const moveStartSlots = movingBooking 
+        ? TIME_SLOTS.filter((slot) => !isTimePassed(movingBooking.date, slot))
+        : [];
     
     return (
         <div style={{ background: 'white', padding: '2rem', borderRadius: '8px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)' }}>
@@ -524,23 +626,23 @@ export default function BookingPage() {
                 ))}
 
                 {TIME_SLOTS.map((slot, slotIndex) => (
-                        <div 
-                            key={slot} 
-                            style={{ 
-                                gridColumn: 1, 
-                                gridRow: slotIndex + 2, 
-                                background: 'white', 
-                                padding: '8px', 
-                                fontSize: '0.8rem', 
-                                textAlign: 'center', 
-                                color: '#666', 
-                                display: 'flex', 
-                                alignItems: 'center', 
-                                justifyContent: 'center' 
-                            }}
-                        >
-                            {slot}
-                        </div>
+                    <div 
+                        key={slot} 
+                        style={{ 
+                            gridColumn: 1, 
+                            gridRow: slotIndex + 2, 
+                            background: 'white', 
+                            padding: '8px', 
+                            fontSize: '0.8rem', 
+                            textAlign: 'center', 
+                            color: '#666', 
+                            display: 'flex', 
+                            alignItems: 'center', 
+                            justifyContent: 'center' 
+                        }}
+                    >
+                        {slot}
+                    </div>
                 ))}
 
                 {weekDays.map((day, dayIndex) => 
@@ -555,6 +657,7 @@ export default function BookingPage() {
                             }
 
                             const spanRows = bSlot.endHour - bSlot.startHour;
+                            const canOpenDetails = Boolean(booking.isBookedByMeOrHousehold) || isBoardAdmin;
                             const isPastBooking = isTimePassed(day.dateString, booking.timeSlot);
                             const watchKey = getWatchKey(laundryRoomId, booking.bookingDate, booking.timeSlot);
                             const isWatched = Boolean(watchedBySlotKey[watchKey]);
@@ -563,6 +666,7 @@ export default function BookingPage() {
                             return (
                                 <div 
                                     key={`${day.dateString}-${slot}`} 
+                                    onClick={canOpenDetails ? () => setSelectedBooking(booking) : undefined}
                                     style={{
                                         gridColumn: dayIndex + 2,
                                         gridRow: `${slotIndex + 2} / span ${spanRows}`,
@@ -575,7 +679,8 @@ export default function BookingPage() {
                                         justifyContent: 'center',
                                         fontSize: '0.75rem',
                                         textAlign: 'center',
-                                        gap: '3px'
+                                        gap: '3px',
+                                        cursor: canOpenDetails ? 'pointer' : 'default'
                                     }}
                                 >
                                     <span style={{ color: '#c5221f', fontWeight: 'bold' }}>
@@ -584,63 +689,32 @@ export default function BookingPage() {
                                     <span style={{ color: '#5f6368', fontSize: '0.65rem' }}>
                                         {booking.timeSlot}
                                     </span>
-                                    {booking.isBookedByMeOrHousehold ? (
+
+                                    {!booking.isBookedByMeOrHousehold && !isPastBooking && (
                                         <button
-                                            onClick={() => setBookingToCancel(booking)}
+                                            type="button"
+                                            disabled={isSubmittingWatch}
+                                            onClick={(e) => { 
+                                                e.stopPropagation();
+                                                void handleToggleWatch(booking)
+                                            }}
                                             style={{ 
                                                 marginTop: '4px',
                                                 padding: '3px 8px',
                                                 fontSize: '0.65rem',
-                                                background: 'white',
-                                                color: '#c5221f',
-                                                border: '1px solid #c5521f',
+                                                background: isWatched ? '#e8f0fe' : 'white',
+                                                color: isWatched ? '#1967d2' : '#3c4043',
+                                                border: `1px solid {isWatched ? '#1967d2' : '#dadce0'}`,
                                                 borderRadius: '3px',
-                                                cursor: 'pointer'
+                                                cursor: isSubmittingWatch ? 'default' : 'pointer'
                                             }}
                                         >
-                                            Cancel
+                                            {isSubmittingWatch ? "Saving..." : isWatched ? "Watching ✓" : "Watch"}
                                         </button>
-                                    ) : !isPastBooking && (
-                                        <>
-                                            <button
-                                                type="button"
-                                                disabled={isSubmittingWatch}
-                                                onClick={() => handleToggleWatch(booking)}
-                                                style={{
-                                                    marginTop: '4px',
-                                                    padding: '3px 8px',
-                                                    fontSize: '0.65rem',
-                                                    background: isWatched ? '#e8f0fe' : 'white',
-                                                    color: isWatched? '#1967d2' : '#3c4043',
-                                                    border: `1px solid ${isWatched ? '#1967d2' : '#dadce0'}`,
-                                                    borderRadius: '3px',
-                                                    cursor: isSubmittingWatch ? 'default' : 'pointer'
-                                                }}
-                                            >
-                                                {isSubmittingWatch ? "Saving..." : isWatched ? "Watching ✓" : "Watch"}
-                                            </button>
-
-                                            {isBoardAdmin && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setBookingToCancel(booking)}
-                                                    style={{
-                                                        padding: '3px 8px',
-                                                        fontSize: '0.65rem',
-                                                        background: 'white',
-                                                        color: '#c5221f',
-                                                        border: '1px solid #c5521f',
-                                                        borderRadius: '3px',
-                                                        cursor: 'pointer'
-                                                    }}
-                                                >
-                                                    Cancel
-                                                </button>
-                                            )}
-                                        </>
                                     )}
                                 </div>
-                            )};
+                            );
+                        }
 
                         const hasPassed = isTimePassed(day.dateString, slot);
                         if (hasPassed) {
@@ -681,8 +755,9 @@ export default function BookingPage() {
                             <div
                                 key={`${day.dateString}-${slot}`}
                                 onClick={() => {
+                                    modalSeqRef.current += 1;
                                     setBookingError(null);
-                                    setActiveBookingModal({ date: day.dateString, startSlot: slot });
+                                    setActiveBookingModal({ date: day.dateString, startSlot: slot, instanceId: modalSeqRef.current, });
                                 }}
                                 style={{
                                     gridColumn: dayIndex + 2,
@@ -706,6 +781,7 @@ export default function BookingPage() {
 
             {activeBookingModal && (
                 <BookingModal 
+                    key={`${activeBookingModal.date}-${activeBookingModal.startSlot}-${activeBookingModal.instanceId}`}    
                     date={activeBookingModal.date}
                     startSlot={activeBookingModal.startSlot}
                     error={bookingError}
@@ -714,7 +790,43 @@ export default function BookingPage() {
                         setActiveBookingModal(null);
                         setBookingError(null);
                     }}
-                    onConfirm={handleConfirmBooking}
+                    onConfirm={(duration) => void handleConfirmBooking(duration)}
+                />
+            )}
+
+            {selectedBooking && (
+                <BookingDetailsModal 
+                    booking={selectedBooking}
+                    isBoardAdmin={isBoardAdmin}
+                    onClose={() => setSelectedBooking(null)}
+                    onMoveClick={handleStartMove}
+                    onCancelClick={(booking) => {
+                        setSelectedBooking(null);
+                        setBookingToCancel(booking);
+                    }}
+                />
+            )}
+
+            {movingBooking && (
+                <BookingModal 
+                    key={`${movingBooking.booking.id}-${movingBooking.date}-${movingBooking.startSlot}`}
+                    date={movingBooking.date}
+                    startSlot={movingBooking.startSlot}
+                    title="Update booking"
+                    confirmLabel="Save changes"
+                    initialDuration={movingBooking.initialDuration}
+                    availableDates={availableWeekDates}
+                    onDateChange={(newDate) => {
+                        setMovingBooking(prev => (prev ? { ...prev, date: newDate } : null));
+                    }}
+                    availableStartSlots={moveStartSlots}
+                    error={bookingError}
+                    onClearError={() => setBookingError(null)}
+                    onClose={() => {
+                        setMovingBooking(null);
+                        setBookingError(null);
+                    }}
+                    onConfirm={(duration, chosenStartSlot) => void handleConfirmMove(duration, chosenStartSlot)}
                 />
             )}
 

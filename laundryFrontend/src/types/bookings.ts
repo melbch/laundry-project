@@ -41,3 +41,9 @@ export interface BookingWatchNotificationDto {
     timeSlot: string;
     message: string;
 }
+
+export interface LaundryRoom {
+    id: number;
+    name: string;
+    isEmergency?: boolean;
+}

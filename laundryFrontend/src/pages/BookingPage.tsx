@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from "react";
-import type { BookingResponse, BookingWatchResponse } from "../types/bookings";
+import type { BookingResponse, BookingWatchResponse, LaundryRoom } from "../types/bookings";
 import { useAuth } from "../hooks/useAuth";
 import BookingModal from "../components/BookingModal";
 import BookingDetailsModal from "../components/BookingDetailsModal";
@@ -23,13 +23,21 @@ function getWeekDays(currentDate: Date) {
         const date = String(nextDay.getDate()).padStart(2, '0');
 
         weekDays.push({
-            name: nextDay.toLocaleDateString('sv-SE', { weekday: 'long' }),
+            name: nextDay.toLocaleDateString('en-US', { weekday: 'long' }),
             dateString: `${year}-${month}-${date}`,
-            displayDate: nextDay.toLocaleDateString('sv-SE', { month: 'short', day: 'numeric' }),
+            displayDate: nextDay.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
             fullDate: new Date(nextDay)
         });
     }
     return weekDays;
+}
+
+function getTodayDateString(): string {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
 }
 
 const TIME_SLOTS = [
@@ -48,6 +56,13 @@ const TEST_USERS = [
     { name: "Adam Adamsson (parked resident)", email: "adam@example.com" },
 ];
 
+const FALLBACK_ROOMS: LaundryRoom[] = [
+    { id: 1, name: "Laundry Room 1" },
+    { id: 2, name: "Laundry Room 2" },
+    { id: 3, name: "Laundry Room 3" },
+    { id: 4, name: "Emergency Laundry", isEmergency: true },
+]
+
 function parseSlot(slotStr: string) {
     const [start, end] = slotStr.split("-");
     return {
@@ -60,11 +75,22 @@ function getWatchKey(roomId: number, dateString: string, timeSlot: string) {
     return `${roomId}-${dateString}-${timeSlot}`;
 }
 
+function checkIsEmergencyRoom(room: LaundryRoom | undefined): boolean {
+    if (!room) return false;
+    return Boolean(
+        room.isEmergency ||
+        room.name.toLowerCase().includes("emergency")
+    );
+}
+
 export default function BookingPage() {
     const { currentUser, authHeader, login } = useAuth();
     const isBoardAdmin = currentUser?.boardRole === "ADMIN" || currentUser?.boardRole === "SUPER_ADMIN";
 
     const [currentDate, setCurrentDate] = useState<Date>(new Date());
+    const todayDateString = getTodayDateString();
+    const [rooms, setRooms] = useState<LaundryRoom[]>(FALLBACK_ROOMS);
+    const [selectedRoomId, setSelectedRoomId] = useState<number>(1);
     const [bookings, setBookings] = useState<BookingResponse[]>([]);
     const [watchedState, setWatchedState] = useState<{
         authHeaderKey: string | null;
@@ -96,11 +122,21 @@ export default function BookingPage() {
     } | null>(null);
     const [bookingToCancel, setBookingToCancel] = useState<BookingResponse | null>(null);
 
-    const laundryRoomId = 1;
+    const currentRoom = rooms.find((r) => r.id === selectedRoomId) ?? rooms[0];
+    const activeLaundryRoomId = currentRoom?.id ?? selectedRoomId;
+    const isEmergencyRoom = checkIsEmergencyRoom(currentRoom);
+    const maxAllowedDuration = isEmergencyRoom ? 1 : 4;
 
     const weekDays = useMemo(() => {
         return getWeekDays(currentDate);
     }, [currentDate]);
+
+    const todayDay = useMemo(() => {
+        const currentWeek = getWeekDays(new Date());
+        return currentWeek.find((d) => d.dateString === todayDateString) ?? currentWeek[0];
+    }, [todayDateString])
+
+    const displayedDays = isEmergencyRoom ? [todayDay] : weekDays;
 
     const setWatchedForCurrentAuth = (
         updater: (prev: Record<string, number>) => Record<string, number>
@@ -116,14 +152,48 @@ export default function BookingPage() {
 
     useEffect(() => {
         if (!authHeader) return;
+
+        let cancelled = false;
+
+        async function fetchRooms() {
+            try {
+                const response = await fetch("http://localhost:8080/api/laundry-rooms", {
+                    headers: {
+                        Authorization: authHeader!,
+                    },
+                });
+
+                if (!response.ok) return;
+
+                const data: LaundryRoom[] = await response.json();
+                if (!cancelled && Array.isArray(data) && data.length > 0) {
+                    setRooms(data);
+                    setSelectedRoomId((prev) =>
+                        data.some((r) => r.id === prev) ? prev : data[0].id
+                    );
+                }
+            } catch (error) {
+                console.error("Could not fetch laundry rooms, using fallback:", error);
+            }
+        }
+
+        void fetchRooms();
+
+        return () => {
+            cancelled = true;
+        }
+    }, [authHeader, refreshTrigger]);
+
+    useEffect(() => {
+        if (!authHeader) return;
         
-        const startDate = weekDays[0].dateString;
-        const endDate = weekDays[6].dateString;
+        const startDate = isEmergencyRoom ? todayDateString : weekDays[0].dateString;
+        const endDate = isEmergencyRoom ? todayDateString : weekDays[6].dateString;
         
         async function fetchWeekBookings() {
             try {
                 const response = await fetch(
-                    `http://localhost:8080/api/bookings?laundryRoomId=${laundryRoomId}&start=${startDate}&end=${endDate}`,
+                    `http://localhost:8080/api/bookings?laundryRoomId=${activeLaundryRoomId}&start=${startDate}&end=${endDate}`,
                     {
                         headers: {
                             Authorization: authHeader!,
@@ -141,9 +211,9 @@ export default function BookingPage() {
                 console.error("Network error:", error);
             }
         }
-        fetchWeekBookings();
-    }, [currentDate, weekDays, authHeader, refreshTrigger]);
-
+        void fetchWeekBookings();
+    }, [currentDate, weekDays, authHeader, refreshTrigger, activeLaundryRoomId, isEmergencyRoom, todayDateString]);
+    
     useEffect(() => {
         if (!authHeader) {
             return;
@@ -205,6 +275,7 @@ export default function BookingPage() {
     const getBookingForCell = (dateString: string, slot: string) => {
         const cell = parseSlot(slot);
         return bookings.find(b => {
+            if (b.laundryRoomId !== undefined && b.laundryRoomId !== activeLaundryRoomId) return false;
             if (b.bookingDate !== dateString) return false;
             const bSlot = parseSlot(b.timeSlot);
             return cell.startHour >= bSlot.startHour && cell.startHour < bSlot.endHour;
@@ -239,6 +310,69 @@ export default function BookingPage() {
         return slotEndDate < now;
     };
 
+    const checkCrossRoomOverlap = async (
+        dateString: string,
+        startHour: number,
+        endHour: number,
+        ignoreBookingId?: number
+    ) : Promise<string | null> => {
+        if (!authHeader) return null;
+
+        const otherRooms = rooms.filter((r) => r.id !== activeLaundryRoomId);
+
+        for (const room of otherRooms) {
+            try {
+                const res = await fetch(
+                    `http://localhost:8080/api/bookings?laundryRoomId=${room.id}&start=${dateString}&end=${dateString}`,
+                    { 
+                        headers: {
+                            Authorization: authHeader,
+                        },
+                    }
+                );
+                if (!res.ok) continue;
+
+                const roomBookings: BookingResponse[] = await res.json();
+                const overlapping = roomBookings.find((b) => {
+                    if (ignoreBookingId && b.id === ignoreBookingId) return false;
+                    if (!b.isBookedByMeOrHousehold) return false;
+                    const bSlot = parseSlot(b.timeSlot);
+                    return startHour < bSlot.endHour && endHour > bSlot.startHour;
+                });
+
+                if (overlapping) {
+                    return `You already have an overlapping booking in ${room.name} (${overlapping.timeSlot}).`;
+                }
+            } catch {
+               // backend validates if network response fails
+            }
+        }
+
+        return null;
+    };
+
+    function extractErrorMessage(rawText: string, fallback: string): string {
+        const trimmed = rawText.trim();
+        if (!trimmed) return fallback;
+
+        try {
+            const parsed: unknown = JSON.parse(trimmed);
+            if (typeof parsed === "object" && parsed !== null) {
+                const record = parsed as { message?: unknown; error?: unknown };
+                if (typeof record.message === "string" && record.message.trim()) {
+                    return record.message;
+                }
+                if (typeof record.error === "string" && record.error.trim()) {
+                    return record.error;
+                }
+            }
+        } catch {
+            // if response isn't valid JSON, fallback to raw text
+        }
+
+        return trimmed;
+    }
+
     const handleConfirmBooking = async (selectedDuration: number) => {
         if (!activeBookingModal) return;
         setBookingError(null);
@@ -267,6 +401,21 @@ export default function BookingPage() {
             }
         }
 
+        if (selectedDuration > maxAllowedDuration) {
+            setBookingError(`Booking ${currentRoom.name} can be at most ${maxAllowedDuration} hours(s).`);
+            return;
+        }
+
+        const crossRoomError = await checkCrossRoomOverlap(
+            activeBookingModal.date,
+            startInfo.startHour,
+            endHour
+        );
+        if (crossRoomError) {
+            setBookingError(crossRoomError);
+            return;
+        }
+
         const apartmentId = currentUser?.apartment?.id;
 
         if (!apartmentId) {
@@ -278,7 +427,7 @@ export default function BookingPage() {
             bookingDate: activeBookingModal.date,
             timeSlot: formattedTimeSlot,
             apartmentId,
-            laundryRoomId: laundryRoomId
+            laundryRoomId: activeLaundryRoomId
         };
 
         try {
@@ -293,7 +442,7 @@ export default function BookingPage() {
 
             if (!response.ok) {
                 const errorText = await response.text();
-                setBookingError(errorText || "Could not create booking.");
+                setBookingError(extractErrorMessage(errorText, "Could not create booking."));
                 return;
             }
 
@@ -311,7 +460,8 @@ export default function BookingPage() {
 
     const handleStartMove = (booking: BookingResponse) => {
         const parsed = parseSlot(booking.timeSlot);
-        const currentDuration = Math.min(4, Math.max(1, parsed.endHour - parsed.startHour));
+        const rawDuration = parsed.endHour - parsed.startHour;
+        const currentDuration = Math.min(4, Math.max(1, rawDuration));
         const startSlot = `${String(parsed.startHour).padStart(2, '0')}:00-${String(parsed.startHour + 1).padStart(2, '0')}:00`;
 
         setSelectedBooking(null);
@@ -326,7 +476,11 @@ export default function BookingPage() {
 
     const handleConfirmMove = async (selectedDuration: number, chosenStartSlot: string) => {
         if (!movingBooking) return;
-        setBookingError(null);
+
+        if (isEmergencyRoom && movingBooking.date !== todayDateString) {
+            setBookingError("The emergency laundry room cannot be booked in advance. Only same-day bookings are allowed.");
+            return;
+        }
 
         if (!authHeader) {
             pushLocalToast("You must be logged in to update a booking.", "error");
@@ -358,13 +512,29 @@ export default function BookingPage() {
             }
         }
 
+        if (selectedDuration > maxAllowedDuration) {
+            setBookingError(`Booking in ${currentRoom.name} can be at most ${maxAllowedDuration} hours(s).`);
+            return;
+        }
+
+        const crossRoomError = await checkCrossRoomOverlap(
+            movingBooking.date,
+            startInfo.startHour,
+            endHour,
+            movingBooking.booking.id
+        );
+        if (crossRoomError) {
+            setBookingError(crossRoomError);
+            return;
+        }
+
         const apartmentId = movingBooking.booking.apartmentId ?? currentUser?.apartment?.id;
 
         const payload = {
             bookingDate: movingBooking.date,
             timeSlot: formattedTimeSlot,
             apartmentId,
-            laundryRoomId
+            laundryRoomId: activeLaundryRoomId,
         };
 
         try {
@@ -379,7 +549,7 @@ export default function BookingPage() {
 
             if (!response.ok) {
                 const errorText = await response.text();
-                setBookingError(errorText || "Could not update booking.");
+                setBookingError(extractErrorMessage(errorText, "Could not update booking."));
                 return;
             }
 
@@ -423,7 +593,7 @@ export default function BookingPage() {
                 new CustomEvent("laundry:self-cancelled", {
                     detail: {
                         bookingId, 
-                        laundryRoomId,
+                        laundryRoomId: activeLaundryRoomId,
                     },
                 })
             );
@@ -439,7 +609,8 @@ export default function BookingPage() {
             return;
         }
 
-        const key = getWatchKey(laundryRoomId, booking.bookingDate, booking.timeSlot);
+        const roomId = booking.laundryRoomId ?? activeLaundryRoomId;
+        const key = getWatchKey(roomId, booking.bookingDate, booking.timeSlot);
         const existingWatchId = watchedBySlotKey[key];
 
         if (existingWatchId) {
@@ -456,7 +627,7 @@ export default function BookingPage() {
                     Authorization: authHeader,
                 },
                 body: JSON.stringify({
-                    laundryRoomId,
+                    laundryRoomId: roomId,
                     bookingDate: booking.bookingDate,
                     timeSlot: booking.timeSlot,
                 }),
@@ -488,7 +659,8 @@ export default function BookingPage() {
             return;
         }
 
-        const key = getWatchKey(laundryRoomId, booking.bookingDate, booking.timeSlot);
+        const roomId = booking.laundryRoomId ?? activeLaundryRoomId;
+        const key = getWatchKey(roomId, booking.bookingDate, booking.timeSlot);
         setWatchingKey(key);
         
         try {
@@ -542,9 +714,11 @@ export default function BookingPage() {
         setLocalToasts((prev) => prev.filter((t) => t.id !== id));
     }
 
-    const availableWeekDates = weekDays.map((d) => ({
-        dateString: d.dateString,
-        label: `${d.name} (${d.displayDate})`,
+    const availableWeekDates = weekDays
+        .filter((d) => !isEmergencyRoom || d.dateString === todayDateString)
+        .map((d) => ({
+            dateString: d.dateString,
+            label: `${d.name} (${d.displayDate})`,
     }))
 
     const moveStartSlots = movingBooking 
@@ -553,9 +727,8 @@ export default function BookingPage() {
     
     return (
         <div style={{ background: 'white', padding: '2rem', borderRadius: '8px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)' }}>
-            
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-                <h2>Laundry Room 1 - Weekly Schedule</h2>
+                <h2>{currentRoom?.name ?? "Laundry Room"} - Weekly Schedule</h2>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: '#f8f9fa', padding: '0.5rem 1rem', borderRadius: '6px', border: '1px solid #e0e0e0' }}>
                     <span style={{ fontSize: '0.85rem', fontWeight: 500 }}>Logged in as:</span>
@@ -571,32 +744,100 @@ export default function BookingPage() {
                 </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-                <button 
-                    onClick={handlePrevWeek}
-                    disabled={isCurrentWeek()}
+            <div
+                style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: '0.5rem',
+                    marginBottom: '1.25rem',
+                    paddingBottom: '0.75rem',
+                    borderBottom: '1px solid #e0e0e0'
+                }}
+            >
+                {rooms.map((room) => {
+                    const isActive = room.id === activeLaundryRoomId;
+                    const isEmergency = checkIsEmergencyRoom(room);
+                    return (
+                        <button
+                            key={room.id}
+                            type="button"
+                            onClick={() => {
+                                setSelectedRoomId(room.id)
+                                setBookings([]);
+                                setActiveBookingModal(null);
+                                setSelectedBooking(null);
+                                setMovingBooking(null);
+                                setBookingError(null);
+                            }}
+                            style={{
+                                padding: '0.5rem 0.9rem',
+                                fontSize: '0.85rem',
+                                fontWeight: isActive ? 600 : 400,
+                                background: isActive ? (isEmergency ? '#c5221f' : '#1967d2') : '#f8f9fa',
+                                color: isActive ? 'white' : '#3c4043',
+                                border: `1px solid ${isActive ? (isEmergency ? '#c5221f' : '#1967d2') : '#dadce0'}`,
+                                borderRadius: '6px',
+                                cursor: 'pointer'
+                            }}
+                        >
+                            {room.name}
+                        </button>
+                    );
+                })}
+            </div>
+
+            {isEmergencyRoom && (
+                <div
                     style={{
-                        padding: '0.5rem 1rem',
-                        cursor: isCurrentWeek() ? 'not-allowed' : 'pointer',
-                        opacity: isCurrentWeek() ? 0.4 : 1
+                        marginBottom: '1rem',
+                        padding: '0.6rem 0.9rem',
+                        borderRadius: '6px',
+                        background: '#fce8e6',
+                        color: '#a50e0e',
+                        fontSize: '0.82rem'
                     }}
                 >
-                    ← Past week
-                </button>
-                <span style={{ fontWeight: '600', fontSize: '1rem' }}>
-                    Week: {weekDays[0].displayDate} - {weekDays[6].displayDate}
-                </span>
-                <button 
-                    onClick={handleNextWeek}
-                    style={{ padding: '0.5rem 1rem', cursor: 'pointer' }}
-                >
-                    Next week →
-                </button>
-            </div>
+                    Emergency laundry room: bookings are limited to 1 hour and cannot overlap with another booking at the same date and time.
+                </div>
+            )}
+
+            {isEmergencyRoom ? (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+                    <span style={{ fontWeight: '600', fontSize: '1rem', textTransform: 'capitalize' }}>
+                        Today: {todayDay.name} ({todayDay.displayDate})
+                    </span>
+                    <span style={{ fontSize: '0.82rem', color: '#5f6368' }}>
+                        Same-day booking only • Max 1 hour
+                    </span>
+                </div> 
+            ) : (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+                    <button 
+                        onClick={handlePrevWeek}
+                        disabled={isCurrentWeek()}
+                        style={{
+                            padding: '0.5rem 1rem',
+                            cursor: isCurrentWeek() ? 'not-allowed' : 'pointer',
+                            opacity: isCurrentWeek() ? 0.4 : 1
+                        }}
+                    >
+                        ← Past week
+                    </button>
+                    <span style={{ fontWeight: '600', fontSize: '1rem' }}>
+                        Week: {weekDays[0].displayDate} - {weekDays[6].displayDate}
+                    </span>
+                    <button 
+                        onClick={handleNextWeek}
+                        style={{ padding: '0.5rem 1rem', cursor: 'pointer' }}
+                    >
+                        Next week →
+                    </button>
+                </div>
+            )}
 
             <div style={{
                 display: 'grid',
-                gridTemplateColumns: '90px repeat(7, 1fr)',
+                gridTemplateColumns: isEmergencyRoom ? '280px 1fr' : `90px repeat(${displayedDays.length}, 1fr)`,
                 gridTemplateRows: `auto repeat(${TIME_SLOTS.length}, minmax(45px, auto))`,
                 gap: '1px',
                 backgroundColor: '#e0e0e0',
@@ -604,10 +845,10 @@ export default function BookingPage() {
                 borderRadius: '6px',
                 overflow: 'hidden'
             }}>
-                <div style={{ gridColumn: 1, gridRow: 1, background: '#f8f9fa', padding: '10px', fontWeight: 'bold', textAlign: 'center', fontSize: '0.85rem' }}>
+                <div style={{ gridColumn: 1, gridRow: 1, background: '#f8f9fa', padding: '10px', fontWeight: 'bold', textAlign: 'center', fontSize: '0.85rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     Time
                 </div>
-                {weekDays.map((day, dayIndex) => (
+                {displayedDays.map((day, dayIndex) => (
                     <div 
                         key={day.dateString} 
                         style={{ 
@@ -645,7 +886,7 @@ export default function BookingPage() {
                     </div>
                 ))}
 
-                {weekDays.map((day, dayIndex) => 
+                {displayedDays.map((day, dayIndex) => 
                     TIME_SLOTS.map((slot, slotIndex) => {
                         const booking = getBookingForCell(day.dateString, slot);
                         const cell = parseSlot(slot);
@@ -659,7 +900,8 @@ export default function BookingPage() {
                             const spanRows = bSlot.endHour - bSlot.startHour;
                             const canOpenDetails = Boolean(booking.isBookedByMeOrHousehold) || isBoardAdmin;
                             const isPastBooking = isTimePassed(day.dateString, booking.timeSlot);
-                            const watchKey = getWatchKey(laundryRoomId, booking.bookingDate, booking.timeSlot);
+                            const roomId = booking.laundryRoomId ?? activeLaundryRoomId;
+                            const watchKey = getWatchKey(roomId, booking.bookingDate, booking.timeSlot);
                             const isWatched = Boolean(watchedBySlotKey[watchKey]);
                             const isSubmittingWatch = watchingKey === watchKey;
 
@@ -704,7 +946,7 @@ export default function BookingPage() {
                                                 fontSize: '0.65rem',
                                                 background: isWatched ? '#e8f0fe' : 'white',
                                                 color: isWatched ? '#1967d2' : '#3c4043',
-                                                border: `1px solid {isWatched ? '#1967d2' : '#dadce0'}`,
+                                                border: `1px solid ${isWatched ? '#1967d2' : '#dadce0'}`,
                                                 borderRadius: '3px',
                                                 cursor: isSubmittingWatch ? 'default' : 'pointer'
                                             }}
@@ -784,6 +1026,7 @@ export default function BookingPage() {
                     key={`${activeBookingModal.date}-${activeBookingModal.startSlot}-${activeBookingModal.instanceId}`}    
                     date={activeBookingModal.date}
                     startSlot={activeBookingModal.startSlot}
+                    maxDuration={maxAllowedDuration}
                     error={bookingError}
                     onClearError={() => setBookingError(null)}
                     onClose={() => {
@@ -815,6 +1058,7 @@ export default function BookingPage() {
                     title="Update booking"
                     confirmLabel="Save changes"
                     initialDuration={movingBooking.initialDuration}
+                    maxDuration={maxAllowedDuration}
                     availableDates={availableWeekDates}
                     onDateChange={(newDate) => {
                         setMovingBooking(prev => (prev ? { ...prev, date: newDate } : null));

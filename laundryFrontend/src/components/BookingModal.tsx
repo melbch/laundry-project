@@ -14,6 +14,7 @@ interface BookingModalProps {
     availableDates?: DayOption[];
     onDateChange?: (newDate: string) => void;
     availableStartSlots?: string[];
+    maxDuration?: number;
     error?: string | null;
     onClearError?: () => void;
     onClose: () => void;

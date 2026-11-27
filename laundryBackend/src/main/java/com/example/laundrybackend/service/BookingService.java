@@ -326,7 +326,9 @@ public class BookingService {
 
         boolean isOwner = existingBooking.getUser().getId().equals(currentUser.getId());
 
-        boolean isSameHousehold = existingBooking.getApartment().getId().equals(currentUser.getApartment().getId())
+        boolean isSameHousehold = existingBooking.getApartment() != null
+                && currentUser.getApartment() != null
+                && Objects.equals(existingBooking.getApartment().getId(), currentUser.getApartment().getId())
                 && existingBooking.getUser().getUserType() != UserType.SUBTENANT
                 && currentUser.getUserType() != UserType.SUBTENANT;
 

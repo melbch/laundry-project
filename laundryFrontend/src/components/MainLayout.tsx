@@ -13,6 +13,7 @@ type Page = 'book' | 'my-bookings';
 interface MainLayoutProps {
     activePage: Page;
     onNavigate: (page: Page) => void;
+    activeLaundryRoomId? : number;
     children: React.ReactNode;
 }
 
@@ -47,8 +48,17 @@ function parseIncomingNotification(body: string, defaultType: ToastMessage['type
     };
 }
 
-export default function MainLayout({ activePage, onNavigate, children }: MainLayoutProps) {
-    const { currentUser, authHeader } = useAuth();
+const TEST_USERS = [
+    { name: "Anna Andersson (resident)", email: "anna@example.com" },
+    { name: "Erik Eriksson (admin)", email: "erik@example.com" },
+    { name: "Johan Subtenanter (subtenant)", email: "johan@example.com" },
+    { name: "Lisa Larsson (superadmin)", email: "lisa@example.com" },
+    { name: "Frida Fredriksson (resident)", email: "frida@example.com" },
+    { name: "Adam Adamsson (parked resident)", email: "adam@example.com" },
+];
+
+export default function MainLayout({ activePage, onNavigate, children, activeLaundryRoomId = 1 }: MainLayoutProps) {
+    const { currentUser, authHeader, login } = useAuth();
     const [notifications, setNotifications] = useState<ToastMessage[]>([]);
     const [activeToasts, setActiveToasts] = useState<ToastMessage[]>([]);
 
@@ -58,7 +68,7 @@ export default function MainLayout({ activePage, onNavigate, children }: MainLay
         }
         
         const userId = currentUser.id;
-        const laundryRoomId = 1;
+        const targetRoomId = activeLaundryRoomId;
         const timers = new Set<ReturnType<typeof setTimeout>>();
 
         const pushNotifications = (notif: ToastMessage) => {
@@ -82,7 +92,7 @@ export default function MainLayout({ activePage, onNavigate, children }: MainLay
             onConnect: () => {
                 console.log(`Global WebSocket connected for user ${userId}!`);
       
-                stompClient.subscribe(`/topic/laundry-room/${laundryRoomId}`, (message) => {
+                stompClient.subscribe(`/topic/laundry-room/${targetRoomId}`, (message) => {
                     try {
                         const parsed = JSON.parse(message.body) as {
                             type?: string;
@@ -124,7 +134,7 @@ export default function MainLayout({ activePage, onNavigate, children }: MainLay
             timers.clear();
             void stompClient.deactivate();
         };
-    }, [currentUser?.id, authHeader]);
+    }, [currentUser?.id, authHeader, activeLaundryRoomId]);
     
     const handleCloseToast = (id: string) => {
       setActiveToasts((prev) => prev.filter((t) => t.id !== id));
@@ -140,10 +150,25 @@ export default function MainLayout({ activePage, onNavigate, children }: MainLay
               activePage={activePage} 
               onNavigate={onNavigate} 
               rightElement={
-                <NotificationDropdown 
-                  notifications={notifications}
-                  onClearAll={handleClearAllNotification}
-                />
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', background: '#f8f9fa', padding: '0.35rem 0.7rem', borderRadius: '6px', border: '1px solid #e0e0e0' }}>
+                        <span style={{ fontSize: '0.8rem', fontWeight: 500, color: '#3c4043' }}>Logged in as:</span>
+                        <select
+                            value={currentUser?.email ?? ""}
+                            onChange={(e) => login(e.target.value, "password123")}
+                            style={{ padding: '0.25rem', borderRadius: '4px', border: '1px solid #ccc'}}
+                        >
+                            {TEST_USERS.map(u => (
+                                <option key={u.email} value={u.email}>{u.name}</option>
+                            ))}
+                        </select>
+                    </div>
+                
+                    <NotificationDropdown 
+                      notifications={notifications}
+                      onClearAll={handleClearAllNotification}
+                    />
+                </div>
               }
             />
             

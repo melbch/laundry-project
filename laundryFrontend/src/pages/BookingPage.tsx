@@ -6,6 +6,11 @@ import BookingDetailsModal from "../components/BookingDetailsModal";
 import ConfirmCancelModal from "../components/ConfirmCancelModal";
 import ConfirmUnwatchModal from "../components/ConfirmUnwatchModal";
 import ToastContainer, {type ToastMessage } from "../components/ToastContainer";
+import { getCachedHouseholdBookings, setCachedHouseholdBookings } from "../utils/householdBookingCache";
+
+interface BookingPageProps {
+    onNavigateToMyBookings?: () => void;
+}
 
 function getWeekDays(currentDate: Date) {
     const d = new Date(currentDate);
@@ -47,19 +52,10 @@ const TIME_SLOTS = [
     "19:00-20:00", "20:00-21:00", "21:00-22:00", "22:00-23:00"     
 ];
 
-const TEST_USERS = [
-    { name: "Anna Andersson (resident)", email: "anna@example.com" },
-    { name: "Erik Eriksson (admin)", email: "erik@example.com" },
-    { name: "Johan Subtenanter (subtenant)", email: "johan@example.com" },
-    { name: "Lisa Larsson (superadmin)", email: "lisa@example.com" },
-    { name: "Frida Fredriksson (resident)", email: "frida@example.com" },
-    { name: "Adam Adamsson (parked resident)", email: "adam@example.com" },
-];
-
 const FALLBACK_ROOMS: LaundryRoom[] = [
-    { id: 1, name: "Laundry Room 1" },
-    { id: 2, name: "Laundry Room 2" },
-    { id: 3, name: "Laundry Room 3" },
+    { id: 1, name: "Laundry 1" },
+    { id: 2, name: "Laundry 2" },
+    { id: 3, name: "Laundry 3" },
     { id: 4, name: "Emergency Laundry", isEmergency: true },
 ]
 
@@ -83,8 +79,19 @@ function checkIsEmergencyRoom(room: LaundryRoom | undefined): boolean {
     );
 }
 
-export default function BookingPage() {
-    const { currentUser, authHeader, login } = useAuth();
+function formatShortBookingDate(dateString: string): string {
+    const [year, month, day] = dateString.split("-").map(Number);
+    if (!year || !month || !day) return dateString;
+    const date = new Date(year, month - 1, day);
+    return date.toLocaleDateString("en-US", {
+        weekday: "short",
+        day: "numeric",
+        month: 'short',
+    })
+}
+
+export default function BookingPage({ onNavigateToMyBookings }: BookingPageProps) {
+    const { currentUser, authHeader } = useAuth();
     const isBoardAdmin = currentUser?.boardRole === "ADMIN" || currentUser?.boardRole === "SUPER_ADMIN";
 
     const [currentDate, setCurrentDate] = useState<Date>(new Date());
@@ -126,6 +133,10 @@ export default function BookingPage() {
     const activeLaundryRoomId = currentRoom?.id ?? selectedRoomId;
     const isEmergencyRoom = checkIsEmergencyRoom(currentRoom);
     const maxAllowedDuration = isEmergencyRoom ? 1 : 4;
+
+    const [householdBookings, setHouseholdBookings] = useState<BookingResponse[]>(() =>
+        getCachedHouseholdBookings(authHeader)
+    );
 
     const weekDays = useMemo(() => {
         return getWeekDays(currentDate);
@@ -447,7 +458,19 @@ export default function BookingPage() {
             }
 
             const created: BookingResponse = await response.json();
-            setBookings(prev => [...prev, created]);
+            const normalizedCreated: BookingResponse = {
+                ...created,
+                isBookedByMeOrHousehold: created.isBookedByMeOrHousehold ?? true,
+            };
+            setBookings(prev => [...prev, normalizedCreated]);
+            setHouseholdBookings((prev) => {
+                const exists = prev.some((b) => b.id === normalizedCreated.id);
+                const next = exists
+                    ? prev.map((b) => (b.id === normalizedCreated.id ? normalizedCreated: b))
+                    : [...prev, normalizedCreated];
+                setCachedHouseholdBookings(authHeader, next);
+                return next;
+            })
             setBookingError(null);
             setActiveBookingModal(null);
             pushLocalToast("Booking was made!", "success");
@@ -585,7 +608,12 @@ export default function BookingPage() {
                 return;
             }
 
-            setBookings(prev => prev.filter(b => b.id !== bookingId));
+            setBookings((prev) => prev.filter((b) => b.id !== bookingId));
+            setHouseholdBookings((prev) => {
+                const next = prev.filter((b) => b.id !== bookingId);
+                setCachedHouseholdBookings(authHeader, next);
+                return next;
+            })
             setBookingToCancel(null);
             pushLocalToast("Booking cancelled.", "success");
 
@@ -724,24 +752,97 @@ export default function BookingPage() {
     const moveStartSlots = movingBooking 
         ? TIME_SLOTS.filter((slot) => !isTimePassed(movingBooking.date, slot))
         : [];
+
+    const visibleHouseholdBookings = useMemo(
+        () => (authHeader ? householdBookings : []),
+        [authHeader, householdBookings]
+    );
+    
+    useEffect(() => {
+        if (!authHeader) return;
+        const activeAuth = authHeader;
+        let cancelled = false;
+
+        async function fetchHouseholdSummary() {
+            try {
+                const res = await fetch("http://localhost:8080/api/bookings", {
+                    headers: {
+                        Authorization: activeAuth
+                    },
+                });
+
+                if (!res.ok) return;
+                const data: BookingResponse[] = await res.json();
+                if (!cancelled) {
+                    const mineOrHousehold = data.filter((b) => Boolean(b.isBookedByMeOrHousehold));
+                    setCachedHouseholdBookings(activeAuth, mineOrHousehold);
+                    setHouseholdBookings(mineOrHousehold);
+                }
+            } catch {
+                // silent fail for banner
+            }
+        }
+
+        void fetchHouseholdSummary();
+        return () => {
+            cancelled = true;
+        };
+    }, [authHeader, bookingError, refreshTrigger])
     
     return (
         <div style={{ background: 'white', padding: '2rem', borderRadius: '8px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-                <h2>{currentRoom?.name ?? "Laundry Room"} - Weekly Schedule</h2>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1.5rem', flexWrap: 'wrap', marginBottom: '1.5rem' }}>
+                <h2 style={{ margin: 0, lineHeight: 1.25, flexShrink: 0}}>{currentRoom?.name ?? "Laundry Room"} - Weekly Schedule</h2>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: '#f8f9fa', padding: '0.5rem 1rem', borderRadius: '6px', border: '1px solid #e0e0e0' }}>
-                    <span style={{ fontSize: '0.85rem', fontWeight: 500 }}>Logged in as:</span>
-                    <select
-                        value={currentUser?.email ?? ""}
-                        onChange={(e) => login(e.target.value, "password123")}
-                        style={{ padding: '0.3rem', borderRadius: '4px', border: '1px solid #ccc'}}
+                {visibleHouseholdBookings.length > 0 && (
+                    <div
+                        style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            flexWrap: 'wrap',
+                            gap: '1rem',
+                            flex: '1 1 360px',
+                            padding: '0.75rem 1rem',
+                            borderRadius: '6px',
+                            background: '#e8f0fe',
+                            border: '1px solid #c6dafc',
+                            color: '#174ea6',
+                            fontSize: '0.88rem'
+                        }}
                     >
-                        {TEST_USERS.map(u => (
-                            <option key={u.email} value={u.email}>{u.name}</option>
-                        ))}
-                    </select>
-                </div>
+                        <div style={{ flex: '1 1 220px', lineHeight: 1.4 }}>
+                            <strong>Active household booking{visibleHouseholdBookings.length > 1 ? 's' : ''}:</strong>{' '}
+                            {visibleHouseholdBookings
+                                .map((b) => {
+                                    const roomName = rooms.find((r) => r.id === b.laundryRoomId)?.name ?? `Room ${b.laundryRoomId ?? ''}`;
+                                    return `${roomName} (${formatShortBookingDate(b.bookingDate)}, ${b.timeSlot} - ${b.userName})`;
+                                })
+                                .join(' • ')}
+                        </div>
+
+                        {onNavigateToMyBookings && (
+                            <button
+                                type="button"
+                                onClick={onNavigateToMyBookings}
+                                style={{
+                                    padding: '0.35rem 0.75rem',
+                                    borderRadius: '5px',
+                                    border: '1px solid #1967d2',
+                                    background: 'white',
+                                    color: '#1967d2',
+                                    fontWeight: 600,
+                                    fontSize: '0.8rem',
+                                    cursor: 'pointer',
+                                    flexShrink: 0,
+                                    whiteSpace: 'nowrap'
+                                }}
+                            >
+                                Manage in My Bookings
+                            </button>
+                        )}
+                    </div>
+                )}
             </div>
 
             <div

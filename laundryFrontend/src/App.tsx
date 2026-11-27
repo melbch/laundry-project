@@ -9,7 +9,11 @@ export default function App() {
 
   return (
     <MainLayout activePage={activePage} onNavigate={setActivePage}>
-      {activePage === 'book' ? <BookingPage /> : <MyBookingsPage />}
+      {activePage === 'book' ? (
+        <BookingPage onNavigateToMyBookings={() => setActivePage('my-bookings')} /> 
+      ) : ( 
+        <MyBookingsPage onNavigateToBooking={() => setActivePage('book')} />
+      )}
     </MainLayout>
   );
 }

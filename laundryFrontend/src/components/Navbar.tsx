@@ -1,12 +1,13 @@
-type Page = 'book' | 'my-bookings';
+type Page = 'book' | 'my-bookings' | 'admin';
 
 interface NavbarProps {
     activePage: Page;
     onNavigate: (page: Page) => void;
+    canAccessAdmin?: boolean;
     rightElement?: React.ReactNode;
 }
 
-export default function Navbar({ activePage, onNavigate, rightElement }: NavbarProps) {
+export default function Navbar({ activePage, onNavigate, canAccessAdmin = false, rightElement }: NavbarProps) {
     const linkStyle = (isActive: boolean) => ({
         padding: '0.5rem 1rem',
         cursor: 'pointer',
@@ -38,6 +39,11 @@ export default function Navbar({ activePage, onNavigate, rightElement }: NavbarP
                 <button style={linkStyle(activePage === 'my-bookings')} onClick={() => onNavigate('my-bookings')}>
                     My bookings
                 </button>
+                {canAccessAdmin && (
+                    <button style={linkStyle(activePage === 'admin')} onClick={() => onNavigate('admin')}>
+                        Admin
+                    </button>
+                )}
             </div>
 
             {rightElement && <div>{rightElement}</div>}

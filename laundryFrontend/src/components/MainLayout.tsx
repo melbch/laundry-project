@@ -8,7 +8,7 @@ import type { ToastMessage } from "./ToastContainer";
 import NotificationDropdown from "./NotificationDropdown";
 import type { BookingWatchNotificationDto } from "../types/bookings";
 
-type Page = 'book' | 'my-bookings';
+type Page = 'book' | 'my-bookings' | 'admin';
 
 interface MainLayoutProps {
     activePage: Page;
@@ -59,6 +59,9 @@ const TEST_USERS = [
 
 export default function MainLayout({ activePage, onNavigate, children, activeLaundryRoomId = 1 }: MainLayoutProps) {
     const { currentUser, authHeader, login } = useAuth();
+    const canAccessAdmin =
+        currentUser?.boardRole === 'ADMIN' ||
+        currentUser?.boardRole == 'SUPER_ADMIN';
     const [notifications, setNotifications] = useState<ToastMessage[]>([]);
     const [activeToasts, setActiveToasts] = useState<ToastMessage[]>([]);
 
@@ -149,6 +152,7 @@ export default function MainLayout({ activePage, onNavigate, children, activeLau
             <Navbar 
               activePage={activePage} 
               onNavigate={onNavigate} 
+              canAccessAdmin={canAccessAdmin}
               rightElement={
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', background: '#f8f9fa', padding: '0.35rem 0.7rem', borderRadius: '6px', border: '1px solid #e0e0e0' }}>

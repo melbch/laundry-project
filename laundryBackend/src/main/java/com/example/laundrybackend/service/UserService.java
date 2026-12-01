@@ -8,13 +8,18 @@ import com.example.laundrybackend.model.*;
 import com.example.laundrybackend.repository.ApartmentRepository;
 import com.example.laundrybackend.repository.BookingRepository;
 import com.example.laundrybackend.repository.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.List;
 
 @Service
@@ -24,6 +29,9 @@ public class UserService {
     private final ApartmentRepository apartmentRepository;
     private final BookingRepository bookingRepository;
     private final PasswordEncoder passwordEncoder;
+
+    private static final Logger log = LoggerFactory.getLogger(UserService.class);
+    private static final ZoneId STOCKHOLM_ZONE = ZoneId.of("Europe/Stockholm");
 
     public UserService(
             UserRepository userRepository,
@@ -201,5 +209,28 @@ public class UserService {
         targetUser.setBoardRole(BoardRole.NONE);
 
         userRepository.save(targetUser);
+    }
+
+    @Scheduled(cron = "0 5 0 * * *", zone = "Europe/Stockholm")
+    @Transactional
+    public void parkExpiredSubtenants() {
+        LocalDate today = LocalDate.now(STOCKHOLM_ZONE);
+
+        List<User> expiredSubtenants = userRepository
+                .findByUserTypeAndParkedFalseAndLeaseEndDateIsNotNullAndLeaseEndDateBefore(
+                        UserType.SUBTENANT,
+                        today
+                );
+
+        if (expiredSubtenants.isEmpty()) {
+            return;
+        }
+
+        for (User user : expiredSubtenants) {
+            user.setParked(true);
+        }
+
+        userRepository.saveAll(expiredSubtenants);
+        log.info("Auto-parked {} expired subtenant(s) before {}", expiredSubtenants.size(), today);
     }
 }

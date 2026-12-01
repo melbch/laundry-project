@@ -4,6 +4,7 @@ import com.example.laundrybackend.exception.ResourceNotFoundException;
 import com.example.laundrybackend.model.LaundryRoom;
 import com.example.laundrybackend.model.LaundryRoomType;
 import com.example.laundrybackend.repository.LaundryRoomRepository;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -18,7 +19,7 @@ public class LaundryRoomService {
     }
 
     public List<LaundryRoom> getAllRooms() {
-        return laundryRoomRepository.findAll();
+        return laundryRoomRepository.findAll(Sort.by(Sort.Direction.ASC, "id"));
     }
 
     public LaundryRoom getRoomById(Long id) {

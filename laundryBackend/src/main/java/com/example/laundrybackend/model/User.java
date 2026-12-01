@@ -96,4 +96,14 @@ public class User {
     public void setLeaseEndDate(LocalDate leaseEndDate) {
         this.leaseEndDate = leaseEndDate;
     }
+
+    public boolean isLeaseExpired(LocalDate today) {
+        return this.userType == UserType.SUBTENANT
+                && this.leaseEndDate != null
+                && this.leaseEndDate.isBefore(today);
+    }
+
+    public boolean isAccountUnavailable(LocalDate today) {
+        return this.parked || isLeaseExpired(today);
+    }
 }

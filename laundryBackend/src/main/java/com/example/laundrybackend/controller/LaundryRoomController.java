@@ -3,6 +3,7 @@ package com.example.laundrybackend.controller;
 import com.example.laundrybackend.dto.LaundryRoomRequest;
 import com.example.laundrybackend.dto.LaundryRoomResponse;
 import com.example.laundrybackend.model.LaundryRoom;
+import com.example.laundrybackend.model.LaundryRoomType;
 import com.example.laundrybackend.service.LaundryRoomService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -36,7 +37,11 @@ public class LaundryRoomController {
     // Only SUPER_ADMIN
     @PostMapping
     public ResponseEntity<LaundryRoomResponse> createRoom(@RequestBody LaundryRoomRequest request) {
-        LaundryRoom createdRoom = laundryRoomService.createRoom(request.name(), request.type());
+        LaundryRoomType resolvedType = request.type() != null
+                ? request.type()
+                : LaundryRoomType.ORDINARY;
+
+        LaundryRoom createdRoom = laundryRoomService.createRoom(request.name().trim(), resolvedType);
         return ResponseEntity.ok(LaundryRoomResponse.from(createdRoom));
     }
 

@@ -154,6 +154,17 @@ public class BookingService {
             throw new AccessDeniedException("Your account is currently parked. You cannot make bookings.");
         }
 
+        if (currentUser.isLeaseExpired(LocalDate.now())) {
+            throw new AccessDeniedException("Your subtenant lease has expired. Your account is unavailable for new bookings.");
+        }
+
+        if (currentUser.getUserType() == UserType.SUBTENANT
+                && currentUser.getLeaseEndDate() != null
+                && bookingDate != null
+                && bookingDate.isAfter(currentUser.getLeaseEndDate())) {
+            throw new AccessDeniedException("You cannot book a date after your subtenant lease ends (" + currentUser.getLeaseEndDate() + ").");
+        }
+
         LaundryRoom room = laundryRoomRepository.findById(laundryRoomId)
                         .orElseThrow(() -> new ResourceNotFoundException("Laundry room not found with id: " + laundryRoomId));
 

@@ -20,12 +20,14 @@ export default function ConfirmCancelModal({ booking, onClose, onConfirm }: Conf
 
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '1.5rem' }}>
                     <button
+                        className="ui-btn"
                         onClick={onClose}
                         style={{ padding: '0.5rem 1rem', background: '#f1f3f4', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
                     >
                         Keep booking
                     </button>
                     <button
+                        className="ui-btn"
                         onClick={() => onConfirm(booking.id)}
                         style={{ padding: '0.5rem 1rem', background: '#c5221f', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
                     >

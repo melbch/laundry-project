@@ -166,6 +166,7 @@ export default function BookingModal({
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
                     <button
                         type="button"
+                        className="ui-btn"
                         onClick={onClose}
                         style={{ padding: '0.5rem 1rem', background: '#f1f3f4', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
                     >
@@ -173,6 +174,7 @@ export default function BookingModal({
                     </button>
                     <button
                         type="button"
+                        className="ui-btn"
                         onClick={handleSubmit}
                         style={{ padding: '0.5rem 1rem', background: '#137333', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
                     >

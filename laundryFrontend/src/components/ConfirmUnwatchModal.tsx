@@ -62,6 +62,7 @@ export default function ConfirmUnwatchModal({
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
                     <button
                         type="button"
+                        className="ui-btn"
                         disabled={isSubmitting}
                         onClick={onClose}
                         style={{
@@ -78,6 +79,7 @@ export default function ConfirmUnwatchModal({
 
                     <button
                         type="button"
+                        className="ui-btn"
                         disabled={isSubmitting}
                         onClick={handleConfirmClick}
                         style={{

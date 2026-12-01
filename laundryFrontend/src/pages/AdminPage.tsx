@@ -871,6 +871,7 @@ export default function AdminPage() {
                             <button 
                                 key={tabKey}
                                 type="button"
+                                className="ui-btn"
                                 onClick={() => setActiveTab(tabKey)}
                                 style={{
                                     padding: '0.5rem',
@@ -924,6 +925,7 @@ export default function AdminPage() {
                     >
                         <button
                             type="button"
+                            className="ui-btn"
                             onClick={() => setBookingScope('active')}
                             style={{
                                 padding: '0.4rem 0.8rem',
@@ -939,6 +941,7 @@ export default function AdminPage() {
                         </button>
                         <button
                             type="button"
+                            className="ui-btn"
                             onClick={() => setBookingScope('history')}
                             style={{
                                 padding: '0.4rem 0.8rem',
@@ -1036,6 +1039,7 @@ export default function AdminPage() {
                                 {bookingScope === 'active' && (
                                     <button
                                         type="button"
+                                        className="ui-btn"
                                         onClick={() => setBookingToCancel(b)}
                                         style={{
                                             padding: '0.4rem 0.75rem',
@@ -1140,6 +1144,7 @@ export default function AdminPage() {
 
                         <button
                             type="button"
+                            className="ui-btn"
                             onClick={openCreateUserModal}
                             style={{
                                 marginLeft: 'auto',
@@ -1296,6 +1301,7 @@ export default function AdminPage() {
 
                                         <button
                                             type="button"
+                                            className="ui-btn"
                                             onClick={() => void handleToggleParked(u)}
                                             style={{
                                                 padding: '0.35rem 0.7rem',
@@ -1311,6 +1317,7 @@ export default function AdminPage() {
 
                                         <button
                                             type="button"
+                                            className="ui-btn"
                                             onClick={() => openEditUserModal(u)}
                                             style={{
                                                 padding: '0.38rem 0.7rem',
@@ -1326,6 +1333,7 @@ export default function AdminPage() {
                                         </button>
                                         <button
                                             type="button"
+                                            className="ui-btn"
                                             disabled={isLastSuperAdmin}
                                             title={isLastSuperAdmin ? 'At least 1 Super Admin is required' : 'Delete user'}
                                             onClick={() => setUserToDelete(u)}
@@ -1377,6 +1385,7 @@ export default function AdminPage() {
                         />
                         <button 
                             type="submit"
+                            className="ui-btn"
                             style={{
                                 padding: '0.45rem 0.9rem',
                                 borderRadius: '6px',
@@ -1505,6 +1514,7 @@ export default function AdminPage() {
                                         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                                             <button
                                                 type="button"
+                                                className="ui-btn"
                                                 onClick={() => toggleApartmentResidents(apt.id)}
                                                 style={{
                                                     padding: '0.38rem 0.75rem',
@@ -1520,6 +1530,7 @@ export default function AdminPage() {
                                             </button>
                                             <button
                                                 type="button"
+                                                className="ui-btn"
                                                 disabled={totalResidents > 0}
                                                 title={
                                                     totalResidents > 0
@@ -1656,6 +1667,7 @@ export default function AdminPage() {
                         </label>
                         <button 
                             type="submit"
+                            className="ui-btn"
                             style={{
                                 padding: '0.45rem 0.9rem',
                                 borderRadius: '6px',
@@ -1731,6 +1743,7 @@ export default function AdminPage() {
                                     <div style={{ display: 'flex', gap: '0.5rem' }}>
                                         <button
                                             type="button"
+                                            className="ui-btn"
                                             onClick={() => void handleToggleRoomStatus(room)}
                                             style={{
                                                 padding: '0.45rem 0.9rem',
@@ -1746,6 +1759,7 @@ export default function AdminPage() {
                                         </button>
                                         <button
                                             type="button"
+                                            className="ui-btn"
                                             disabled={affectedCount > 0}
                                             title={
                                                 affectedCount > 0

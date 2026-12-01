@@ -92,6 +92,7 @@ export default function BookingDetailsModal({
                         <div style={{ display: 'flex', gap: '0.5rem'}}>
                             <button
                                 type="button"
+                                className="ui-btn"
                                 onClick={() => onMoveClick(booking)}
                                 style={{ 
                                     flex: 1,
@@ -110,6 +111,7 @@ export default function BookingDetailsModal({
 
                             <button
                                 type="button"
+                                className="ui-btn"
                                 onClick={() => onCancelClick(booking)}
                                 style={{ 
                                     flex: 1,

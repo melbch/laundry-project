@@ -46,6 +46,7 @@ export const ConfirmDeleteUserModal: React.FC<ConfirmDeleteUserModalProps> = ({
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '1rem' }}>
                     <button
                         type="button"
+                        className="ui-btn"
                         disabled={deleting}
                         onClick={onClose}
                         style={{
@@ -60,6 +61,7 @@ export const ConfirmDeleteUserModal: React.FC<ConfirmDeleteUserModalProps> = ({
                     </button>
                      <button
                         type="submit"
+                        className="ui-btn"
                         disabled={deleting}
                         onClick={onConfirm}
                         style={{

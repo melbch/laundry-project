@@ -23,6 +23,7 @@ export default function NotificationDropdown({ notifications, onClearAll }: Noti
     return (
         <div style={{ position: 'relative' }} ref={dropdownRef}>
             <button
+                className="ui-btn"
                 onClick={() => setIsOpen(!isOpen)}
                 style={{
                     background: 'transparent',

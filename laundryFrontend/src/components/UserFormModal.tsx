@@ -187,6 +187,7 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.5rem' }}>
                     <button
                         type="button"
+                        className="ui-btn"
                         disabled={saving}
                         onClick={onClose}
                         style={{
@@ -201,6 +202,7 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
                     </button>
                     <button
                         type="submit"
+                        className="ui-btn"
                         disabled={saving}
                         style={{
                             padding: '0.45rem 0.85rem',

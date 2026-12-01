@@ -824,6 +824,7 @@ export default function BookingPage({ onNavigateToMyBookings }: BookingPageProps
                         {onNavigateToMyBookings && (
                             <button
                                 type="button"
+                                className="ui-btn"
                                 onClick={onNavigateToMyBookings}
                                 style={{
                                     padding: '0.35rem 0.75rem',
@@ -862,6 +863,7 @@ export default function BookingPage({ onNavigateToMyBookings }: BookingPageProps
                         <button
                             key={room.id}
                             type="button"
+                            className="ui-btn"
                             onClick={() => {
                                 setSelectedRoomId(room.id)
                                 setBookings([]);
@@ -914,6 +916,7 @@ export default function BookingPage({ onNavigateToMyBookings }: BookingPageProps
             ) : (
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
                     <button 
+                        className="ui-btn"
                         onClick={handlePrevWeek}
                         disabled={isCurrentWeek()}
                         style={{
@@ -928,6 +931,7 @@ export default function BookingPage({ onNavigateToMyBookings }: BookingPageProps
                         Week: {weekDays[0].displayDate} - {weekDays[6].displayDate}
                     </span>
                     <button 
+                        className="ui-btn"
                         onClick={handleNextWeek}
                         style={{ padding: '0.5rem 1rem', cursor: 'pointer' }}
                     >
@@ -1009,6 +1013,7 @@ export default function BookingPage({ onNavigateToMyBookings }: BookingPageProps
                             return (
                                 <div 
                                     key={`${day.dateString}-${slot}`} 
+                                    className="booking-slot"
                                     onClick={canOpenDetails ? () => setSelectedBooking(booking) : undefined}
                                     style={{
                                         gridColumn: dayIndex + 2,
@@ -1036,6 +1041,7 @@ export default function BookingPage({ onNavigateToMyBookings }: BookingPageProps
                                     {!booking.isBookedByMeOrHousehold && !isPastBooking && (
                                         <button
                                             type="button"
+                                            className="ui-btn"
                                             disabled={isSubmittingWatch}
                                             onClick={(e) => { 
                                                 e.stopPropagation();
@@ -1097,6 +1103,7 @@ export default function BookingPage({ onNavigateToMyBookings }: BookingPageProps
                         return (
                             <div
                                 key={`${day.dateString}-${slot}`}
+                                className="booking-slot"
                                 onClick={() => {
                                     modalSeqRef.current += 1;
                                     setBookingError(null);

@@ -420,6 +420,7 @@ export default function MyBookingsPage({ onNavigateToBooking }: MyBookingsPagePr
                 {onNavigateToBooking && (
                     <button
                         type="button"
+                        className="ui-btn"
                         onClick={onNavigateToBooking}
                         style={{
                             padding: '0.55rem',
@@ -504,6 +505,7 @@ export default function MyBookingsPage({ onNavigateToBooking }: MyBookingsPagePr
                     {onNavigateToBooking && (
                         <button
                             type="button"
+                            className="ui-btn"
                             onClick={onNavigateToBooking}
                             style={{
                                 padding: '0.5rem 0.95rem',
@@ -608,6 +610,7 @@ export default function MyBookingsPage({ onNavigateToBooking }: MyBookingsPagePr
                                     {!isEmergency && (
                                         <button
                                             type="button"
+                                            className="ui-btn"
                                             onClick={() => handleStartMove(booking)}
                                             style={{
                                                 padding: '0.45rem 0.85rem',
@@ -625,7 +628,8 @@ export default function MyBookingsPage({ onNavigateToBooking }: MyBookingsPagePr
                                     )}
 
                                     <button
-                                    type="button"
+                                        type="button"
+                                        className="ui-btn"
                                         onClick={() => setBookingToCancel(booking)}
                                         style={{
                                             padding: '0.45rem 0.85rem',

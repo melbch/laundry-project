@@ -12,6 +12,13 @@ interface BookingPageProps {
     onNavigateToMyBookings?: () => void;
 }
 
+interface WeekDayItem {
+    name: string;
+    dateString: string;
+    displayDate: string;
+    fullDate: Date;
+}
+
 function getWeekDays(currentDate: Date) {
     const d = new Date(currentDate);
     const day = d.getDay();
@@ -142,9 +149,15 @@ export default function BookingPage({ onNavigateToMyBookings }: BookingPageProps
         return getWeekDays(currentDate);
     }, [currentDate]);
 
-    const todayDay = useMemo(() => {
-        const currentWeek = getWeekDays(new Date());
-        return currentWeek.find((d) => d.dateString === todayDateString) ?? currentWeek[0];
+    const todayDay = useMemo<WeekDayItem>(() => {
+        const [year, month, day] = todayDateString.split("-").map(Number);
+        const date = new Date(year, month - 1, day);
+        return {
+            name: date.toLocaleDateString("en-US", { weekday: "long" }),
+            dateString: todayDateString,
+            displayDate: date.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+            fullDate: date,
+        };
     }, [todayDateString])
 
     const displayedDays = isEmergencyRoom ? [todayDay] : weekDays;

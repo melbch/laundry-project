@@ -62,7 +62,7 @@ export default function BookingModal({
             background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000
         }}>
             <div style={{ background: 'white', padding: '2rem', borderRadius: '8px', width: '320px', boxShadow: '0 4px 12px rgba(0,0,0,0.15)' }}>
-                <h3 style={{ marginTop: 0 }}>{emergencyMode ? "Confirm emeregency booking" : title}</h3>
+                <h3 style={{ marginTop: 0 }}>{emergencyMode ? "Confirm emergency booking" : title}</h3>
 
                 <div style={{ fontSize: '0.9rem', color: '#666', margin: '0.5rem 0 1.25rem 0' }}>
                     {!emergencyMode && availableDates && onDateChange ? (

@@ -142,6 +142,7 @@ public class BookingService {
                 .toList();
     }
 
+    @Transactional
     public Booking createBooking(LocalDate bookingDate, String timeSlot, Long apartmentId, Long userId, Long laundryRoomId) {
         User currentUser = userRepository.findById(userId)
                         .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
@@ -231,7 +232,7 @@ public class BookingService {
         }
 
         Booking booking = new Booking(bookingDate, timeSlot, currentUser.getApartment(), currentUser, room);
-        Booking savedBooking = bookingRepository.save(booking);
+        Booking savedBooking = bookingRepository.saveAndFlush(booking);
         notificationService.notifyScheduleUpdated(room.getId());
         return savedBooking;
     }

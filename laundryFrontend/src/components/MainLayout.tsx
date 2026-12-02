@@ -58,7 +58,7 @@ const TEST_USERS = [
 ];
 
 export default function MainLayout({ activePage, onNavigate, children, activeLaundryRoomId = 1 }: MainLayoutProps) {
-    const { currentUser, authHeader, login } = useAuth();
+    const { currentUser, authHeader, login, logout } = useAuth();
     const canAccessAdmin =
         currentUser?.boardRole === 'ADMIN' ||
         currentUser?.boardRole == 'SUPER_ADMIN';
@@ -147,6 +147,12 @@ export default function MainLayout({ activePage, onNavigate, children, activeLau
       setNotifications([]);
     };
 
+    const handleLogout = () => {
+        setNotifications([]);
+        setActiveToasts([]);
+        logout();
+    };
+
     return (
         <div style={{ backgroundColor: '#f4f4f9', minHeight: '100vh', fontFamily: 'system-ui, sans-serif' }}>
             <Navbar 
@@ -172,6 +178,24 @@ export default function MainLayout({ activePage, onNavigate, children, activeLau
                       notifications={notifications}
                       onClearAll={handleClearAllNotification}
                     />
+
+                    <button
+                        type="button"
+                        className="ui-btn"
+                        onClick={handleLogout}
+                        style={{
+                            padding: '0.35rem 0.7rem',
+                            borderRadius: '6px',
+                            border: '1px solid #d0d7de',
+                            background: '#ffffff',
+                            color: '#1f2328',
+                            fontSize: '0.8rem',
+                            fontWeight: 600,
+                            cursor: 'pointer'
+                        }}
+                    >
+                        Log out
+                    </button>
                 </div>
               }
             />

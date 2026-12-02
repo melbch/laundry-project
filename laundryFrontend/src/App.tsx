@@ -5,26 +5,39 @@ import MyBookingsPage from './pages/MyBookingsPage';
 import AdminPage from './pages/AdminPage';
 import './App.css'
 import { useAuth } from './hooks/useAuth';
+import LoginPage from './pages/LoginPage';
 
-type ActivePage = 'book' | 'my-bookings' | 'admin';
+type PageKey = 'book' | 'my-bookings' | 'admin';
 
 export default function App() {
-  const { currentUser } = useAuth();
-  const [activePage, setActivePage] = useState<ActivePage>('book');
+  const { currentUser, authHeader, isLoading, error, login } = useAuth();
+  const [activePage, setActivePage] = useState<PageKey>('book');
 
   const canAccessAdmin = 
     currentUser?.boardRole === 'ADMIN' ||
     currentUser?.boardRole === 'SUPER_ADMIN';
   
-  const effectivePage: ActivePage = activePage === 'admin' && !canAccessAdmin ? 'book' : activePage;
-
-  const handleNavigate = (page: ActivePage) => {
-    if (page === 'admin' && !canAccessAdmin) {
+  const effectivePage: PageKey = 
+    activePage === 'admin' && !canAccessAdmin ? 'book' : activePage;
+  
+  function handleNavigate(nextPage: PageKey) {
+    if (nextPage === 'admin' && !canAccessAdmin) {
       setActivePage('book');
       return;
     }
-    setActivePage(page);
+    setActivePage(nextPage);
   };
+
+  if (!currentUser || !authHeader) {
+    return (
+      <LoginPage 
+        onLogin={login}
+        isLoading={isLoading}
+        error={error}
+        onSuccess={() => setActivePage("book")}
+      />
+    );
+  }
 
   return (
     <MainLayout activePage={effectivePage} onNavigate={handleNavigate}>

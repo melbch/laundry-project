@@ -10,6 +10,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Sort;
 
 import java.util.List;
 import java.util.Optional;
@@ -41,13 +42,14 @@ class LaundryRoomServiceTest {
 
     @Test
     void shouldGetAllRoomsSuccessfully() {
-        when(laundryRoomRepository.findAll()).thenReturn(List.of(laundryRoom));
+        Sort expectedSort = Sort.by(Sort.Direction.ASC, "id");
+        when(laundryRoomRepository.findAll(expectedSort)).thenReturn(List.of(laundryRoom));
 
         List<LaundryRoom> rooms = laundryRoomService.getAllRooms();
 
         assertThat(rooms).hasSize(1);
         assertThat(rooms.get(0).getName()).isEqualTo("Laundry 1");
-        verify(laundryRoomRepository, times(1)).findAll();
+        verify(laundryRoomRepository, times(1)).findAll(expectedSort);
     }
 
     @Test

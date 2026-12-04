@@ -181,7 +181,7 @@ class BookingServiceTest {
         when(bookingRepository.existsByBookingDateAndTimeSlotAndLaundryRoomId(eq(futureDate), eq(timeSlot), eq(laundryRoomId))).thenReturn(false);
 
         when(bookingRepository.findByApartmentId(apartmentId)).thenReturn(List.of());
-        when(bookingRepository.save(any(Booking.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(bookingRepository.saveAndFlush(any(Booking.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         Booking createdBooking = bookingService.createBooking(futureDate, timeSlot, apartmentId, userId, laundryRoomId);
 
@@ -191,7 +191,7 @@ class BookingServiceTest {
         assertEquals(user, createdBooking.getUser());
 
         //verify that save was called
-        verify(bookingRepository, times(1)).save(any(Booking.class));
+        verify(bookingRepository, times(1)).saveAndFlush(any(Booking.class));
     }
 
     @Test
